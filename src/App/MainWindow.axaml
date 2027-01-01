@@ -119,7 +119,6 @@
             <Button x:Name="OnlineButton" Classes="accent" Content="Check for updates"/>
             <Button x:Name="UpdateButton" Content="Update from file…"/>
           </StackPanel>
-          <CheckBox x:Name="AutoUpdate" Content="Download and install new versions by itself, when the app is not in use"/>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock x:Name="ProjectText" Classes="dim" VerticalAlignment="Center"/>
             <Button x:Name="ProjectButton" Content="Change…"/>

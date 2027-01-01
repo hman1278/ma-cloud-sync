@@ -108,9 +108,7 @@ To remove it: Windows Settings > Apps > Installed apps > MA Cloud Sync > Uninsta
 
 ## Updating this app
 
-The app looks for new versions on GitHub by itself and downloads them. It installs them when its window is closed or minimized, nothing is syncing and no plugin has used it for 10 minutes, and then starts again in the tray. To do it right away, press Restart now on the Status page.
-
-To decide yourself, untick this under Settings > Version. Then nothing is installed until you press Update, or Check for updates. If a version is not offered for download, the app only tells you that it exists, and you need the update file from whoever gave you the app.
+Online: Settings > Version > Check for updates. When you open the app, it also looks once and tells you on the Status page if there is a new version. Nothing is downloaded or installed until you press Update. If a version is not offered for download, the app only tells you that it exists, and you need the update file from whoever gave you the app.
 
 From a file: Settings > Version > Update from file, and pick the update file (.macsupdate). The app restarts by itself and keeps all your settings. An update file only opens in the app, so it is no use to anybody who does not have it.
 

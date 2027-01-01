@@ -36,8 +36,6 @@ public class Settings
     [JsonIgnore] public string StationName { get; set; } = Environment.MachineName;
     /// <summary>Public GitHub project ("owner/name") that new versions come from. Empty switches online updates off.</summary>
     public string UpdateSource { get; set; } = "hman1278/ma-cloud-sync";
-    /// <summary>Download new versions and install them when nobody is using the app.</summary>
-    public bool AutoUpdate { get; set; } = true;
     public bool AllowNetwork { get; set; }
     public int Port { get; set; } = 8650;
     public string PairingCode { get; set; } = RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 8);

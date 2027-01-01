@@ -575,14 +575,6 @@ public sealed class SyncTests : IDisposable
         Assert.Equal("new app", File.ReadAllText(await good.Download(v, p => last = p)));
         Assert.Equal(100, last);
 
-        // Kept between restarts, and downloaded again only when it is not the published file.
-        var keep = P("kept/update.macsupdate");
-        Assert.Equal("new app", File.ReadAllText(await good.DownloadOnce(v, keep)));
-        var offline = new OnlineUpdates(new(new FakeGitHub("", "", HttpStatusCode.NotFound)));
-        Assert.Equal(keep, await offline.DownloadOnce(v, keep));
-        File.WriteAllText(keep, "half");
-        Assert.Equal("new app", File.ReadAllText(await good.DownloadOnce(v, keep)));
-
         var tampered = new OnlineUpdates(new(new FakeGitHub(Release("v1.3.0", "new app"), "evil app")));
         Assert.Contains("not installed", (await Assert.ThrowsAsync<IOException>(async () => await tampered.Download((await tampered.Latest("me/app"))!, _ => { }))).Message);
         Assert.Null(await new OnlineUpdates(new(new FakeGitHub("{\"tag_name\":\"v2.0.0\",\"assets\":[]}", ""))).Latest("me/app"));
