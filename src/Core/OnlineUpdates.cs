@@ -55,6 +55,16 @@ public partial class OnlineUpdates(HttpClient http)
     [GeneratedRegex(@"<Version>(\d{1,5}\.\d{1,5}\.\d{1,5})</Version>")]
     private static partial Regex CodeVersion();
 
+    /// <summary>Like Download, but keeps the file, so a restart does not download it again.</summary>
+    public async Task<string> DownloadOnce(OnlineVersion v, string keep)
+    {
+        if (File.Exists(keep) && Library.HashFile(keep) == v.Sha256) return keep;
+        var file = await Download(v, _ => { });
+        Directory.CreateDirectory(Path.GetDirectoryName(keep)!);
+        File.Move(file, keep, true);
+        return keep;
+    }
+
     /// <summary>Downloads a version and checks that it is exactly the published file.</summary>
     public async Task<string> Download(OnlineVersion v, Action<int> percent)
     {

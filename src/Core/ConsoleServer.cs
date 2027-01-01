@@ -21,6 +21,9 @@ public sealed class ConsoleServer(SyncService sync) : IDisposable
 
     public string? Error { get; private set; }
 
+    /// <summary>When a plugin last talked to this app.</summary>
+    public DateTime LastUsed { get; private set; }
+
     public void Restart()
     {
         listener?.Dispose();
@@ -93,10 +96,12 @@ public sealed class ConsoleServer(SyncService sync) : IDisposable
         }
         badCodes.TryRemove(ip, out _);
 
+        LastUsed = DateTime.UtcNow;
         try { await Route(req, stream, IPAddress.IsLoopback(ip)); }
         catch (ArgumentException e) { await Reply(stream, 400, e.Message); }
         catch (Exception e) when (e is LibraryOfflineException or UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException)
         { await Reply(stream, 503, e.Message); }
+        finally { LastUsed = DateTime.UtcNow; } // a big show can take a while
     }
 
     async Task Route(Request req, NetworkStream stream, bool local)

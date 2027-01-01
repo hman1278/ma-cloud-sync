@@ -39,8 +39,8 @@ Needs the .NET 10 SDK.
 
     dotnet test tests                                     # plugin tests need lua5.4 with luasocket
     dotnet publish src/App -c Release -r win-x64 -o dist -p:UpdateKey=/private/update.key  # makes dist/MACloudSync.exe
-    dotnet run --project tools/Pack dist/MACloudSync.exe /private/update.key dist/MACloudSync-1.6.0.macsupdate  # makes an update file
-    makensis -DVERSION=1.6.0 -DAPP="$PWD/dist/MACloudSync.exe" -DOUT="$PWD/dist/MACloudSync-Setup.exe" installer/setup.nsi  # needs NSIS
+    dotnet run --project tools/Pack dist/MACloudSync.exe /private/update.key dist/MACloudSync-1.7.0.macsupdate  # makes an update file
+    makensis -DVERSION=1.7.0 -DAPP="$PWD/dist/MACloudSync.exe" -DOUT="$PWD/dist/MACloudSync-Setup.exe" installer/setup.nsi  # needs NSIS
 
 `update.key` is 32 random bytes. Keep it out of the project: apps only open update files made with the key they were built with.
 

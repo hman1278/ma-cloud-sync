@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MACloudSync.Core</RootNamespace>
     <AssemblyName>MACloudSync.Core</AssemblyName>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../plugin/ma3/MACloudSync.lua" LogicalName="MACloudSync.lua" />

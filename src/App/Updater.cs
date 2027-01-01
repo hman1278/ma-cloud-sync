@@ -34,7 +34,11 @@ static class Updater
         return (copy, Short(v));
     }
 
-    public static void Install(string newExe)
+    /// <summary>An update that was downloaded in the background.</summary>
+    public static string Waiting => Path.Combine(Settings.DataDir, "update" + UpdateFile.Extension);
+
+    /// <param name="hidden">Start the new version in the tray, without its window.</param>
+    public static void Install(string newExe, bool hidden = false)
     {
         var me = Environment.ProcessPath!;
         var old = me + ".old";
@@ -43,7 +47,7 @@ static class Updater
         File.Move(me, old); // Windows lets a running .exe be renamed, but not overwritten
         try { File.Move(me + ".new", me); }
         catch { File.Move(old, me); throw; }
-        Process.Start(new ProcessStartInfo(me, "--take-over" + KeepFlags) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(me, "--take-over" + (hidden ? " --minimized" : "") + KeepFlags) { UseShellExecute = true });
     }
 
     public static void Started()
@@ -53,6 +57,7 @@ static class Updater
             Directory.CreateDirectory(Settings.DataDir);
             File.WriteAllText(Running, Current.ToString());
             File.Delete(Environment.ProcessPath + ".old");
+            if (File.Exists(Environment.ProcessPath + ".new")) File.Delete(Environment.ProcessPath + ".new");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still closing; removed next time
     }

@@ -26,6 +26,10 @@ public partial class MainWindow : Window
     public bool Quitting { get; set; }
     public Action QuitApp { get; set; } = () => { };
     readonly DispatcherTimer updateCheck = new() { Interval = TimeSpan.FromMinutes(30) };
+    readonly DispatcherTimer installCheck = new() { Interval = TimeSpan.FromSeconds(20) };
+    (string Exe, Version Version)? ready;
+    Version? failed;
+    bool checking, installing;
     readonly OnlineUpdates online = new(OnlineUpdates.NewClient());
 
     public MainWindow() : this(new(new(), new FolderVolumes(null)), null!) { } // for the XAML designer
@@ -89,7 +93,11 @@ public partial class MainWindow : Window
             });
         updateCheck.Tick += (_, _) => CheckForUpdate();
         updateCheck.Start();
-        Opened += (_, _) => CheckForUpdate();
+        DispatcherTimer.RunOnce(CheckForUpdate, TimeSpan.FromSeconds(3)); // also when started in the tray, where the window never opens
+        installCheck.Tick += async (_, _) => { if (ready != null && Unused) await InstallReady(true); };
+        installCheck.Start();
+        AutoUpdate.IsChecked = Cfg.AutoUpdate;
+        AutoUpdate.IsCheckedChanged += (_, _) => { Cfg.AutoUpdate = AutoUpdate.IsChecked == true; Cfg.Save(); if (!Cfg.AutoUpdate) ready = null; CheckForUpdate(); };
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs) FillTab(); };
         sync.Changed += () => { if (Interlocked.Exchange(ref refreshQueued, 1) == 0) DispatcherTimer.RunOnce(() => { refreshQueued = 0; FillStatus(); FillSources(); CodeText.Text = Cfg.PairingCode; }, TimeSpan.FromMilliseconds(200)); };
 
@@ -418,18 +426,57 @@ public partial class MainWindow : Window
 
     // ---- updates --------------------------------------------------------------------------------
 
+    /// <summary>A good moment to restart: the window is away, nothing is being copied and no console is working with this laptop.</summary>
+    bool Unused => (!IsVisible || WindowState == WindowState.Minimized) && sync.Working == null && server.LastUsed < DateTime.UtcNow.AddMinutes(-10);
+
     async void CheckForUpdate()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows() || checking || installing) return;
+        checking = true;
+        try { await LookForUpdate(); }
+        finally { checking = false; }
+    }
+
+    async Task LookForUpdate()
+    {
         OnlineVersion? web = null;
         if (Cfg.UpdateSource != "")
             try { web = await online.Latest(Cfg.UpdateSource); }
             catch (IOException) { } // no internet at the venue is normal; "Check for updates" shows the reason
+        if (web is { Url: not null } && web.Version > Updater.Current && Cfg.AutoUpdate && web.Version != failed && !(ready?.Version >= web.Version))
+            try
+            {
+                var got = await Task.Run(async () => Updater.Prepare(await online.DownloadOnce(web, Updater.Waiting)));
+                if (got.Version > Updater.Current) ready = got; else failed = web.Version; // a wrongly labelled release must not restart us forever
+            }
+            catch (IOException) { } // tried again at the next check
+            catch (Exception e) when (e is UnauthorizedAccessException or InvalidDataException) { failed = web.Version; }
+        if (web != null && web.Version <= Updater.Current)
+            try { File.Delete(Updater.Waiting); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         UpdateBox.Children.Clear();
-        if (web is { Url: null } && web.Version > Updater.Current)
+        if (ready is { } r)
+            UpdateBox.Children.Add(Card($"Version {r.Version} is ready", "It installs by itself when this window is closed and nothing is syncing", null, null, Btn("Restart now", () => InstallReady(false), this)));
+        else if (web is { Url: null } && web.Version > Updater.Current)
             UpdateBox.Children.Add(Card($"Version {web.Version} exists", "Ask whoever gave you this app for the update file", null, null, Btn("I have the file…", UpdateFromFile, this)));
         else if (web is { Url: not null } && web.Version > Updater.Current)
             UpdateBox.Children.Add(Card($"Version {web.Version} is available", $"From github.com/{Cfg.UpdateSource}", null, null, Btn("Update…", () => UpdateOnline(web), this)));
+    }
+
+    async Task InstallReady(bool hidden)
+    {
+        if (ready is not { } r || installing) return;
+        installing = true;
+        try
+        {
+            await Task.Run(() => Updater.Install(r.Exe, hidden));
+            QuitApp();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            (failed, ready, installing) = (r.Version, null, false);
+            if (!hidden) await Tell("That did not work", e.Message);
+            CheckForUpdate(); // shows the normal Update button instead
+        }
     }
 
     void FillProject()
