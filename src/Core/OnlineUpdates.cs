@@ -10,8 +10,6 @@ public record OnlineVersion(Version Version, string? Url, string Sha256);
 /// <summary>Looks for new versions in a public GitHub project: a published release, or else the version number in its code.</summary>
 public partial class OnlineUpdates(HttpClient http)
 {
-    const string Asset = "MACloudSync.exe";
-
     [GeneratedRegex(@"^(?:https?://github\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")]
     private static partial Regex Project();
 
@@ -36,7 +34,7 @@ public partial class OnlineUpdates(HttpClient http)
             using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(timeout.Token));
             if (!Version.TryParse(doc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v'), out var v)) return null;
             foreach (var a in doc.RootElement.GetProperty("assets").EnumerateArray())
-                if (a.GetProperty("name").GetString() == Asset && a.TryGetProperty("digest", out var d) && d.GetString() is { } digest && digest.StartsWith("sha256:"))
+                if (a.GetProperty("name").GetString()!.EndsWith(UpdateFile.Extension) && a.TryGetProperty("digest", out var d) && d.GetString() is { } digest && digest.StartsWith("sha256:"))
                     return new(new(v.Major, v.Minor, Math.Max(0, v.Build)), a.GetProperty("browser_download_url").GetString()!, digest[7..].ToLowerInvariant());
             return null;
         }
@@ -60,7 +58,7 @@ public partial class OnlineUpdates(HttpClient http)
     /// <summary>Downloads a version and checks that it is exactly the published file.</summary>
     public async Task<string> Download(OnlineVersion v, Action<int> percent)
     {
-        var file = Path.Combine(Directory.CreateTempSubdirectory("macloudsync").FullName, Asset);
+        var file = Path.Combine(Directory.CreateTempSubdirectory("macloudsync").FullName, "MACloudSync" + UpdateFile.Extension);
         try
         {
             using var r = await http.GetAsync(v.Url, HttpCompletionOption.ResponseHeadersRead);

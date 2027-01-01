@@ -74,7 +74,7 @@ public partial class MainWindow : Window
         });
         HelpButton.Click += (_, _) => ShowManual("Connecting a console to a laptop");
         ChangeCode.Click += async (_, _) => await Guard(NewCode);
-        VersionText.Text = $"Version {Updater.Current}";
+        CornerVersion.Text = VersionText.Text = $"Version {Updater.Current}";
         UpdateButton.IsEnabled = OperatingSystem.IsWindows();
         OnlineButton.IsEnabled = OperatingSystem.IsWindows();
         OnlineButton.Click += async (_, _) => await Guard(CheckNow);
@@ -395,7 +395,7 @@ public partial class MainWindow : Window
             catch (IOException) { } // no internet at the venue is normal; "Check for updates" shows the reason
         UpdateBox.Children.Clear();
         if (web is { Url: null } && web.Version > Updater.Current)
-            UpdateBox.Children.Add(Card($"Version {web.Version} exists", "Ask whoever gave you this app for the new file", null, null, Btn("I have the file…", UpdateFromFile, this)));
+            UpdateBox.Children.Add(Card($"Version {web.Version} exists", "Ask whoever gave you this app for the update file", null, null, Btn("I have the file…", UpdateFromFile, this)));
         else if (web is { Url: not null } && web.Version > Updater.Current)
             UpdateBox.Children.Add(Card($"Version {web.Version} is available", $"From github.com/{Cfg.UpdateSource}", null, null, Btn("Update…", () => UpdateOnline(web), this)));
     }
@@ -428,7 +428,7 @@ public partial class MainWindow : Window
         finally { OnlineButton.Content = "Check for updates"; OnlineButton.IsEnabled = true; }
         if (v == null || v.Version <= Updater.Current) await Tell("You have the newest version", $"Version {Updater.Current}");
         else if (v.Url != null) await UpdateOnline(v);
-        else if (await Ask($"Version {v.Version} exists", $"You have version {Updater.Current}. The new file is not offered for download, so ask whoever gave you this app.", "I have the file…")) await UpdateFromFile();
+        else if (await Ask($"Version {v.Version} exists", $"You have version {Updater.Current}. It is not offered for download, so ask whoever gave you this app for the update file.", "I have the file…")) await UpdateFromFile();
     }
 
     async Task UpdateOnline(OnlineVersion v)
@@ -446,7 +446,7 @@ public partial class MainWindow : Window
     async Task UpdateFromFile()
     {
         var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            { Title = "New version", FileTypeFilter = [new FilePickerFileType("MA Cloud Sync") { Patterns = ["*.exe", "*.zip"] }] });
+            { Title = "Choose the update file", FileTypeFilter = [new FilePickerFileType("MA Cloud Sync update") { Patterns = ["*" + UpdateFile.Extension] }] });
         if (r.FirstOrDefault()?.TryGetLocalPath() is { } file) await UpdateFrom(file);
     }
 

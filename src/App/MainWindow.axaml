@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="MACloudSync.App.MainWindow" Title="MA Cloud Sync" Width="1060" Height="700" MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterScreen">
+  <Panel>
   <TabControl x:Name="Tabs" TabStripPlacement="Left" Padding="0">
 
     <TabItem Header="Status">
@@ -139,4 +140,6 @@
       </ScrollViewer>
     </TabItem>
   </TabControl>
+  <TextBlock x:Name="CornerVersion" Classes="dim" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,16" IsHitTestVisible="False"/>
+  </Panel>
 </Window>

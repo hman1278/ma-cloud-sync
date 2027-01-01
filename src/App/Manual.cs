@@ -94,9 +94,9 @@ static class Manual
             To remove it: Windows Settings > Apps > Installed apps > MA Cloud Sync > Uninstall. Your files, the cloud folder and your settings stay.
             """),
         ("Updating this app", """
-            Online: Settings > Version > Check for updates. The app also looks by itself and shows an Update button on the Status page. Nothing is installed until you agree. If a version is not offered for download, the app only tells you that it exists, and you need the file from whoever gave you the app.
+            Online: Settings > Version > Check for updates. The app also looks by itself and shows an Update button on the Status page. Nothing is installed until you agree. If a version is not offered for download, the app only tells you that it exists, and you need the update file from whoever gave you the app.
 
-            From a file: Settings > Version > Update from file, and pick the new .exe or .zip. The app restarts by itself and keeps all your settings.
+            From a file: Settings > Version > Update from file, and pick the update file (.macsupdate). The app restarts by itself and keeps all your settings. An update file only opens in the app, so it is no use to anybody who does not have it.
             """),
         ("When something does not work", """
             Nothing answered on this network: check that both are on the same network, that Consoles can connect is on, and that Windows Firewall allows MACloudSync. Try Type an address.

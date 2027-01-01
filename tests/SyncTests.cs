@@ -438,8 +438,8 @@ public sealed class SyncTests : IDisposable
     }
 
     static string Release(string tag, string content) => $$"""
-        {"tag_name":"{{tag}}","assets":[{"name":"hub.zip","digest":null,"browser_download_url":"https://x/zip"},
-        {"name":"MACloudSync.exe","digest":"sha256:{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)))}}","browser_download_url":"https://x/exe"}]}
+        {"tag_name":"{{tag}}","assets":[{"name":"MACloudSync.exe","digest":"sha256:00","browser_download_url":"https://x/wrong"},
+        {"name":"MACloudSync-1.3.0.macsupdate","digest":"sha256:{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)))}}","browser_download_url":"https://x/exe"}]}
         """;
 
     [Fact]
@@ -457,6 +457,28 @@ public sealed class SyncTests : IDisposable
         Assert.Null(await new OnlineUpdates(new(new FakeGitHub("{\"tag_name\":\"v2.0.0\",\"assets\":[]}", ""))).Latest("me/app"));
         await Assert.ThrowsAsync<IOException>(() => new OnlineUpdates(new(new FakeGitHub("", "", HttpStatusCode.NotFound))).Latest("me/app"));
         await Assert.ThrowsAsync<IOException>(() => new OnlineUpdates(new(new FakeGitHub("<html>", ""))).Latest("me/app"));
+    }
+
+    [Fact]
+    public void Update_file_only_opens_with_the_right_key()
+    {
+        byte[] key = [.. Enumerable.Range(0, 32).Select(i => (byte)i)], other = new byte[32];
+        var text = "MZ This program is the app " + new string('x', 5000);
+        string exe = Write("new.exe", text), update = P("u.macsupdate"), output = P("out.exe");
+        UpdateFile.Write(exe, update, key);
+        Assert.DoesNotContain("This program", File.ReadAllText(update));
+        UpdateFile.Extract(update, output, key);
+        Assert.Equal(text, File.ReadAllText(output));
+
+        File.Delete(output);
+        Assert.Throws<IOException>(() => UpdateFile.Extract(update, output, other));
+        Assert.Throws<IOException>(() => UpdateFile.Extract(update, output, null));
+        Assert.Throws<IOException>(() => UpdateFile.Extract(exe, output, key)); // a plain .exe is not an update file
+        var bytes = File.ReadAllBytes(update);
+        bytes[^1] ^= 1;
+        File.WriteAllBytes(update, bytes);
+        Assert.Throws<IOException>(() => UpdateFile.Extract(update, output, key));
+        Assert.False(File.Exists(output));
     }
 
     sealed class CodeOnly(string? csproj) : HttpMessageHandler

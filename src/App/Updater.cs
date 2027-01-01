@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Reflection;
 using MACloudSync.Core;
 
@@ -16,19 +15,21 @@ static class Updater
 
     static Version Short(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
 
-    /// <summary>Accepts the .exe or a .zip with it inside. Returns a checked local copy and its version.</summary>
+    static byte[]? Key()
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("update.key");
+        if (s == null) return null;
+        var key = new byte[s.Length];
+        s.ReadExactly(key);
+        return key;
+    }
+
+    /// <summary>Opens an update file. Returns a checked local copy of the new app and its version.</summary>
     public static (string Exe, Version Version) Prepare(string file)
     {
         var copy = Path.Combine(Directory.CreateTempSubdirectory("macloudsync").FullName, "MACloudSync.exe");
-        if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-        {
-            using var zip = ZipFile.OpenRead(file);
-            var entry = zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) ?? throw new IOException("There is no .exe in that zip file.");
-            entry.ExtractToFile(copy);
-        }
-        else File.Copy(file, copy);
+        UpdateFile.Extract(file, copy, Key());
         var info = FileVersionInfo.GetVersionInfo(copy);
-        if (info.ProductName == "MA Cloud Sync Setup") throw new IOException("That is the installer. Close this window and open that file in File Explorer instead, or pick the update file.");
         if (info.ProductName != "MA Cloud Sync" || !Version.TryParse(info.FileVersion, out var v)) throw new IOException("That file is not MA Cloud Sync.");
         return (copy, Short(v));
     }
