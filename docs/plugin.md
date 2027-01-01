@@ -24,7 +24,7 @@ If there is no connection, the show is saved on the station and put on a waiting
 
 ## Versions
 
-The top of the menu shows the version of the plugin and of the app it is connected to. The plugin refuses an app or hub older than `NEEDS_APP` in `MACloudSync.lua`, and says when the app comes with a newer plugin.
+The top of the menu shows the version of the plugin and of the app it is connected to. They always get the same version number, and only work together when the first two numbers match: plugin 1.7.2 works with any 1.7.x app or hub. Both sides check this.
 
 ## What it sends
 

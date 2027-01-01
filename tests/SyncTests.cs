@@ -132,13 +132,17 @@ public sealed class SyncTests : IDisposable
         var app = V("src/App/App.csproj", "<Version>(.+?)<");
         Assert.Equal(app, V("src/Core/Core.csproj", "<Version>(.+?)<"));
         Assert.Equal(app, V("src/Hub/Hub.csproj", "<Version>(.+?)<"));
+        Assert.Equal(app, PluginInstaller.Version);
         Assert.Equal(PluginInstaller.Version + ".0", V("plugin/ma3/MACloudSync.xml", "MA Cloud Sync\" Version=\"(.+?)\""));
-        Assert.True(Version.Parse(app) >= Version.Parse(V("plugin/ma3/MACloudSync.lua", "NEEDS_APP = \"(.+?)\"")));
     }
 
-    [Theory] [InlineData("404 Error", "Not found", "older than 1.6.0")] [InlineData("200 OK", "ANNA\t1.5.9\t1.5.0", "App: 1.5.9")]
-    public async Task Plugin_refuses_an_app_that_is_too_old(string status, string body, string expected)
+    [Theory] [InlineData("404 Error", "Not found", "older than 1.6")] [InlineData("200 OK", "ANNA\t1.6.9\t1.6.0", "App: 1.6.9")]
+    [InlineData("200 OK", "ANNA\t99.7.2\t99.7.2", "App: 99.7.2")] [InlineData("200 OK", "ANNA\t{series}0.0\t1.0.0", "App: {series}0.0")]
+    public async Task Plugin_refuses_an_app_from_another_series(string status, string body, string expected)
     {
+        // 1.70.0 must not pass for 1.7.
+        var series = PluginInstaller.Version[..PluginInstaller.Version.LastIndexOf('.')];
+        (body, expected) = (body.Replace("{series}", series), expected.Replace("{series}", series));
         Directory.CreateDirectory(P("desk/shared/shows"));
         using var old = new TcpListener(IPAddress.Loopback, 0);
         old.Start();
@@ -155,10 +159,40 @@ public sealed class SyncTests : IDisposable
             }
         });
         var o = await Plugin(new() { Port = ((IPEndPoint)old.LocalEndpoint).Port }, "desk", "Console", "show");
-        Assert.Contains("too old for this plugin", o);
+        Assert.Contains("do not work together", o);
         Assert.Contains(expected, o);
         Assert.DoesNotContain("SaveShow", o);
         lock (asked) Assert.All(asked, a => Assert.StartsWith("GET /hello", a));
+    }
+
+    [Fact]
+    public async Task App_refuses_plugins_from_another_series()
+    {
+        var v = Version.Parse(PluginInstaller.Version);
+        Assert.True(PluginInstaller.Fits($"{v.Major}.{v.Minor}.99"));
+        foreach (var no in new[] { "", "x", "1.6.0", $"{v.Major}.{v.Minor + 1}.0", $"{v.Major + 1}.{v.Minor}.{v.Build}" }) Assert.False(PluginInstaller.Fits(no));
+
+        using var svc = Service(new() { OneDrive = cloud });
+        var (srv, s) = Server(svc);
+        using var _ = srv;
+        using var http = new HttpClient { BaseAddress = new($"http://127.0.0.1:{s.Port}") };
+        http.DefaultRequestHeaders.Add("X-Code", s.PairingCode);
+        async Task<(int, string)> Get(string path, string? plugin)
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, path);
+            if (plugin != null) r.Headers.Add("X-Plugin", plugin);
+            using var a = await http.SendAsync(r);
+            return ((int)a.StatusCode, await a.Content.ReadAsStringAsync());
+        }
+        foreach (var path in new[] { "/ping", "/hello", "/list" }) // what plugins 1.1.0 and 1.6.0 ask
+        {
+            var (code, text) = await Get(path, null);
+            Assert.Equal(426, code);
+            Assert.Contains("Install the plugin from the app again", text);
+        }
+        Assert.Equal(426, (await Get("/list", "1.6.0")).Item1);
+        Assert.Equal(200, (await Get("/hello", "1.6.0")).Item1); // so that the plugin can explain it
+        Assert.Equal(200, (await Get("/list", $"{v.Major}.{v.Minor}.99")).Item1);
     }
 
     [Fact]
@@ -665,6 +699,7 @@ public sealed class SyncTests : IDisposable
         {
             var r = new HttpRequestMessage(m, url) { Content = new StringContent("x") };
             r.Headers.Add("X-Code", code);
+            r.Headers.Add("X-Plugin", PluginInstaller.Version);
             return (await http.SendAsync(r)).StatusCode;
         }
         Assert.Equal(HttpStatusCode.OK, await Send(HttpMethod.Get, "/ping", s.PairingCode));

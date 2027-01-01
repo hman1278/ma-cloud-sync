@@ -5,8 +5,7 @@
 local DEFAULT = { host = "@HOST@", port = "@PORT@", code = "@CODE@" }
 local TITLE = "MA Cloud Sync"
 local PAGE = 8
-local VERSION = "1.6.0"
-local NEEDS_APP = "1.6.0" -- oldest Windows app or hub this plugin works with
+local VERSION = "1.7.2" -- always the same as the Windows app it comes with
 
 -- Same sorting as the app: cloud category, folder inside gma3_library. The last one takes everything else.
 local KINDS = {
@@ -122,7 +121,7 @@ local function request(method, path, body, sink, progress, conn)
   local size = body and body.size or 0
   local head = table.concat({
     method .. " " .. path .. " HTTP/1.1", "Host: " .. conn.host, "X-Code: " .. conn.code,
-    "X-Console: " .. stationName(), "X-Stamp: " .. (body and body.stamp or ""), "Content-Length: " .. string.format("%d", size), "Connection: close", "", "" }, "\r\n")
+    "X-Plugin: " .. VERSION, "X-Console: " .. stationName(), "X-Stamp: " .. (body and body.stamp or ""), "Content-Length: " .. string.format("%d", size), "Connection: close", "", "" }, "\r\n")
   local sent, sendErr = c:send(head)
   if sent and body then
     local done = 0
@@ -166,25 +165,18 @@ local function request(method, path, body, sink, progress, conn)
   return text
 end
 
--- "1.10.0" is newer than "1.9.0".
-local function older(a, b)
-  local x, y = a:gmatch("%d+"), b:gmatch("%d+")
-  for _ = 1, 3 do
-    local p, q = tonumber(x() or 0), tonumber(y() or 0)
-    if p ~= q then return p < q end
-  end
-  return false
-end
+-- The plugin and the app belong together: 1.7.2 works with every 1.7.x, and with nothing else.
+local function sameSeries(app) return app:match("^%d+%.%d+") == VERSION:match("^%d+%.%d+") end
 
--- Asks who is there. Returns name, app version, version of the plugin that comes with that app;
--- or nil, error, status. Status is "old" when the app is too old for this plugin.
+-- Asks who is there. Returns name and app version; or nil, error, status.
+-- Status is "mismatch" when this plugin and that app do not belong together.
 local function hello(conn)
   local text, err, status = request("GET", "/hello", nil, nil, nil, conn)
-  local name, app, bundled = (text or ""):match("^(.-)\t([%d%.]+)\t([%d%.]+)$")
-  if name and not older(app, NEEDS_APP) then return name, app, bundled end
+  local name, app = (text or ""):match("^(.-)\t(%d+%.%d+%.%d+)")
+  if name and sameSeries(app) then return name, app end
   if text or status == 404 then
-    return nil, "The app on " .. (conn or current()).name .. " is too old for this plugin.\n\nPlugin: " .. VERSION ..
-      "\nApp: " .. (app or "older than 1.6.0") .. "\nNeeded: " .. NEEDS_APP .. " or newer\n\nUpdate the Windows app, then open this plugin again.", "old"
+    return nil, "This plugin and the app on " .. (conn or current()).name .. " do not work together.\n\nPlugin: " .. VERSION ..
+      "\nApp: " .. (app or "older than 1.6") .. "\n\nThe first two numbers must be the same. Update the Windows app, then install the plugin from it again.", "mismatch"
   end
   return nil, err, status
 end
@@ -700,8 +692,8 @@ local function main(displayHandle)
   loadDefault()
   local offered = false
   while true do
-    local name, err, bundled = hello()
-    if bundled == "old" then
+    local name, err, status = hello()
+    if status == "mismatch" then
       local r = box(err, { { value = 1, name = "Connection" }, { value = 0, name = "Close" } })
       if not r or not r.success or r.result ~= 1 then return end
       local good, problem = pcall(connection)
@@ -715,8 +707,7 @@ local function main(displayHandle)
       if r and r.success and r.result == 1 then pcall(sendWaiting) end
       count = #waiting()
     end
-    local update = name and older(VERSION, bundled) and "\nA newer plugin (" .. bundled .. ") comes with this app. Install it again." or ""
-    local r = box("Plugin " .. VERSION .. (name and "   App " .. err or "") .. "\n" .. (name and "Connected to " .. name .. update or "Not connected. " .. tostring(err) .. "\nYou can still save. The show goes on the waiting list.") ..
+    local r = box("Plugin " .. VERSION .. (name and "   App " .. err or "") .. "\n" .. (name and "Connected to " .. name or "Not connected. " .. tostring(err) .. "\nYou can still save. The show goes on the waiting list.") ..
       (count > 0 and "\n" .. count .. " file(s) waiting to be sent" or ""), {
       { value = 1, name = "Save + upload show" },
       { value = 2, name = "Sync everything" },

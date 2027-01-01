@@ -40,7 +40,7 @@ A console: switch on Consoles can connect, choose this laptop's address, plug in
 
 In grandMA3: open the Plugins pool, edit an empty plugin, tap Import, choose Internal or the stick, and pick MACloudSync. Tap the plugin to open it.
 
-The plugin shows its own version and the version of the app at the top of its menu. It does not work with an app older than it needs: it says so, and you update that laptop's app first. When the app has a newer plugin, the plugin tells you to install it again.
+The plugin shows its own version and the version of the app at the top of its menu. They only work together when the first two numbers are the same: plugin 1.7.2 works with app 1.7.5, but not with 1.8.0. If they differ, the plugin says so: update the app, then install the plugin from it again.
 
 ## Connecting a console to a laptop
 
@@ -116,7 +116,7 @@ From a file: Settings > Version > Update from file, and pick the update file (.m
 
 Nothing answered on this network: check that both are on the same network, that Consoles can connect is on, and that Windows Firewall allows MACloudSync. Try Type an address.
 
-The app is too old for this plugin: update the app on the laptop the plugin connects to.
+Plugin and app do not work together: update the app on the laptop, then install the plugin from it again and import it in grandMA3.
 
 Wrong pairing code: compare it with the code under MA3 plugin.
 

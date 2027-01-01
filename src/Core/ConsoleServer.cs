@@ -12,7 +12,7 @@ namespace MACloudSync.Core;
 /// </summary>
 public sealed class ConsoleServer(SyncService sync) : IDisposable
 {
-    static readonly string AppVersion = typeof(ConsoleServer).Assembly.GetName().Version!.ToString(3);
+    static readonly Version AppVersion = typeof(ConsoleServer).Assembly.GetName().Version!;
     const long MaxUpload = 4L << 30;
     TcpListener? listener;
     UdpClient? finder;
@@ -103,14 +103,21 @@ public sealed class ConsoleServer(SyncService sync) : IDisposable
     {
         var console = req.Headers.GetValueOrDefault("x-console", "console");
         var path = req.Query.GetValueOrDefault("path", "");
+        // Plugin and app must be the same 1.7.x. Plugins before 1.7.2 did not send their version.
+        var plugin = req.Headers.GetValueOrDefault("x-plugin", "");
+        if (!PluginInstaller.Fits(plugin) && (plugin == "" || req.Path != "/hello"))
+        {
+            await Reply(stream, 426, $"This plugin{(plugin == "" ? "" : " " + plugin)} does not work with app {AppVersion.ToString(3)}. Install the plugin from the app again.");
+            return;
+        }
         switch (req.Method, req.Path)
         {
             case ("GET", "/ping"):
                 await Reply(stream, 200, sync.Settings.StationName);
                 break;
 
-            case ("GET", "/hello"): // since 1.6.0; the plugin refuses an app that does not know it
-                await Reply(stream, 200, $"{sync.Settings.StationName}\t{AppVersion}\t{PluginInstaller.Version}");
+            case ("GET", "/hello"): // the plugin compares the versions and explains what to do
+                await Reply(stream, 200, $"{sync.Settings.StationName}\t{AppVersion.ToString(3)}\t{PluginInstaller.Version}");
                 break;
 
             case ("POST", "/local") when local:

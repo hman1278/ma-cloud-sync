@@ -367,9 +367,11 @@ public partial class MainWindow : Window
         AddressPick.SelectedItem = before != null && ips.Contains(before) ? before : ips.FirstOrDefault();
         CodeText.Text = Cfg.PairingCode;
         PortText.Text = Cfg.Port.ToString();
-        PluginVersion.Text = $"Plugin version {PluginInstaller.Version}. It needs this version of the app or newer, on every laptop it connects to.";
+        PluginVersion.Text = $"Plugin version {PluginInstaller.Version}. Plugin and app only work together when the first two numbers are the same.";
         if (PcRoot() is { } pc && PluginInstaller.InstalledVersion(pc) is var there && there != PluginInstaller.Version)
-            InstallPcText.Text = there == null ? "" : $"Version {there} is installed. Install it again, then import it again in grandMA3.";
+            InstallPcText.Text = there == null ? "" : PluginInstaller.Fits(there)
+                ? $"Version {there} is installed and works. {PluginInstaller.Version} is available."
+                : $"Version {there} does not work with this app. Install it again.";
         else if (InstallPcText.Text is null or "") InstallPcText.Text = PcRoot() == null ? "" : $"Version {PluginInstaller.Version} is installed.";
         ServerError.Text = server?.Error is { } e ? $"The plugin cannot connect. {e}" : "";
     }

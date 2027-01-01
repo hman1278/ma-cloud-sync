@@ -21,6 +21,9 @@ public static partial class PluginInstaller
     /// <summary>Version of the plugin that comes with this app.</summary>
     public static string Version { get; } = VersionLine().Match(Resource(BaseName + ".lua")).Groups[1].Value;
 
+    /// <summary>Whether a plugin works with this app: the first two numbers must be the same.</summary>
+    public static bool Fits(string plugin) => System.Version.TryParse(plugin, out var p) && System.Version.Parse(Version) is var v && (p.Major, p.Minor) == (v.Major, v.Minor);
+
     /// <summary>Version of the plugin in a grandMA3 folder, or null when it is not there.</summary>
     public static string? InstalledVersion(string root)
     {
