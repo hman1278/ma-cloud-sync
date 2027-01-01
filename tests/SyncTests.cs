@@ -724,6 +724,37 @@ public sealed class SyncTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => new OnlineUpdates(new(new FakeGitHub("<html>", ""))).Latest("me/app"));
     }
 
+    sealed class Files(Dictionary<string, string> files) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) => Task.FromResult(
+            files.TryGetValue(r.RequestUri!.AbsoluteUri, out var text) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) } : new(HttpStatusCode.NotFound));
+    }
+
+    [Fact]
+    public async Task Update_comes_from_the_files_of_the_project()
+    {
+        const string raw = "https://raw.githubusercontent.com/me/app/HEAD/update/";
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("new app"u8));
+        var files = new Dictionary<string, string> { [raw + "latest.txt"] = $"1.9.0 {hash}\n", [raw + "MACloudSync-1.9.0.macsupdate"] = "new app",
+            ["https://api.github.com/repos/me/app/releases/latest"] = Release("v1.3.0", "old") };
+        var online = new OnlineUpdates(new(new Files(files)));
+        var v = (await online.Latest("me/app"))!;
+        Assert.Equal(new Version(1, 9, 0), v.Version);
+        Assert.Equal("new app", File.ReadAllText(await online.Download(v, _ => { })));
+        files[raw + "MACloudSync-1.9.0.macsupdate"] = "evil app";
+        await Assert.ThrowsAsync<IOException>(() => online.Download(v, _ => { }));
+        files[raw + "latest.txt"] = "1.9.0 ../../x";
+        await Assert.ThrowsAsync<IOException>(() => online.Latest("me/app"));
+    }
+
+    [Fact]
+    public void The_offered_update_matches_the_version_and_the_file()
+    {
+        var latest = File.ReadAllText(Path.Combine(Repo, "update/latest.txt")).Trim().Split(' ');
+        Assert.Equal(PluginInstaller.Version, latest[0]);
+        Assert.Equal(Library.HashFile(Path.Combine(Repo, $"update/MACloudSync-{latest[0]}.macsupdate")), latest[1]);
+    }
+
     [Fact]
     public void Update_file_only_opens_with_the_right_key()
     {

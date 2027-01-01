@@ -5,7 +5,7 @@
 local DEFAULT = { host = "@HOST@", port = "@PORT@", code = "@CODE@" }
 local TITLE = "MA Cloud Sync"
 local PAGE = 8
-local VERSION = "1.8.0" -- always the same as the Windows app it comes with
+local VERSION = "1.8.1" -- always the same as the Windows app it comes with
 
 -- Same list as in the app: cloud folder, folder inside gma3_library, and where the items are in the show (if this plugin can export them).
 -- The first match counts, and the last one takes everything else. Kinds with also = true are only part of

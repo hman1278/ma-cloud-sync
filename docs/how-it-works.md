@@ -35,4 +35,5 @@ The app does not sign in to OneDrive. It copies files into the folder that the O
 | `src/App` | Windows app |
 | `src/Hub`, `hub` | Version for a NAS, and its Docker setup |
 | `plugin/ma3` | grandMA3 plugin |
+| `update` | Locked update files that installed apps download. They cannot be opened or run without the app |
 | `tests` | Automated tests, including the plugin against a stand-in for grandMA3 |

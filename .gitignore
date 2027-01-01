@@ -3,3 +3,4 @@ obj/
 dist/
 *.key
 *.macsupdate
+!update/*.macsupdate

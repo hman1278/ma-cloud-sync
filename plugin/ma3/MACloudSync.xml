@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <GMA3 DataVersion="1.8.0.0">
-    <UserPlugin Name="MA Cloud Sync" Author="MA Cloud Sync" Version="1.8.0.0">
+    <UserPlugin Name="MA Cloud Sync" Author="MA Cloud Sync" Version="1.8.1.0">
         <ComponentLua Name="MACloudSync" FileName="MACloudSync.lua" Installed="Yes" />
     </UserPlugin>
 </GMA3>

@@ -28,6 +28,7 @@ public partial class OnlineUpdates(HttpClient http)
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try
         {
+            if (await InFiles(project, timeout.Token) is { } own) return own;
             using var r = await http.GetAsync($"https://api.github.com/repos/{project}/releases/latest", timeout.Token);
             if (r.StatusCode == HttpStatusCode.NotFound) return await InCode(project, timeout.Token);
             if (!r.IsSuccessStatusCode) throw new IOException($"GitHub answered with error {(int)r.StatusCode}. Try again later.");
@@ -42,6 +43,21 @@ public partial class OnlineUpdates(HttpClient http)
         catch (OperationCanceledException) { throw new IOException("GitHub did not answer in time."); }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { throw new IOException("GitHub sent an unexpected answer."); }
     }
+
+    /// <summary>The project keeps its newest update file in its "update" folder, and latest.txt says "version sha256". Null when it has none.</summary>
+    async Task<OnlineVersion?> InFiles(string project, CancellationToken ct)
+    {
+        var folder = $"https://raw.githubusercontent.com/{project}/HEAD/update/";
+        using var r = await http.GetAsync(folder + "latest.txt", ct);
+        if (r.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!r.IsSuccessStatusCode) throw new IOException($"GitHub answered with error {(int)r.StatusCode}. Try again later.");
+        var m = LatestLine().Match(await r.Content.ReadAsStringAsync(ct));
+        return m.Success ? new(Version.Parse(m.Groups[1].Value), $"{folder}MACloudSync-{m.Groups[1].Value}{UpdateFile.Extension}", m.Groups[2].Value)
+            : throw new IOException("GitHub sent an unexpected answer.");
+    }
+
+    [GeneratedRegex(@"^(\d{1,5}\.\d{1,5}\.\d{1,5}) ([0-9a-f]{64})\s*$")]
+    private static partial Regex LatestLine();
 
     async Task<OnlineVersion> InCode(string project, CancellationToken ct)
     {
