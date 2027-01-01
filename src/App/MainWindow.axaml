@@ -24,14 +24,15 @@
       </Grid>
     </TabItem>
 
-    <TabItem Header="Cloud library">
+    <TabItem Header="Files">
       <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,20" RowSpacing="12">
-        <TextBlock Classes="h1" Text="Cloud library"/>
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+        <TextBlock Classes="h1" Text="Files in the cloud"/>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,240,Auto" ColumnSpacing="8">
           <ComboBox x:Name="LibraryPick" MinWidth="120"/>
-          <ComboBox x:Name="CategoryPick" Grid.Column="1" MinWidth="170"/>
-          <TextBox x:Name="Search" Grid.Column="2" Watermark="Search"/>
-          <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh"/>
+          <Button x:Name="UpButton" Grid.Column="1" Content="Back"/>
+          <TextBlock x:Name="FolderText" Grid.Column="2" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="6,0"/>
+          <TextBox x:Name="Search" Grid.Column="3"/>
+          <Button x:Name="RefreshButton" Grid.Column="4" Content="Refresh"/>
         </Grid>
         <Border Grid.Row="2" Classes="card" Padding="4">
           <Panel>
@@ -40,7 +41,8 @@
           </Panel>
         </Border>
         <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
-          <Button x:Name="GetButton" Classes="accent" Content="Copy to…"/>
+          <Button x:Name="DownloadButton" Classes="accent" Content="Download…"/>
+          <Button x:Name="GetButton" Content="Copy to laptop or USB…"/>
           <Button x:Name="VersionsButton" Content="Older versions…"/>
           <Button x:Name="DeleteButton" Content="Delete from cloud…"/>
           <TextBlock x:Name="SelectionText" Classes="dim" VerticalAlignment="Center" Margin="8,0"/>
@@ -113,6 +115,9 @@
           <TextBlock Classes="dim" Text="Sharing with your crew: one person shares the MA Cloud Sync folder from OneDrive with edit rights. Everyone else opens the share on onedrive.com, chooses Add shortcut to My files, and then picks that folder here."/>
           <TextBlock Classes="h2" Text="What to sync" Margin="0,8,0,0"/>
           <WrapPanel x:Name="CategoryChecks"/>
+          <Expander Header="More things grandMA3 can export" HorizontalAlignment="Stretch">
+            <StackPanel x:Name="MoreChecks" Spacing="8" Margin="4"/>
+          </Expander>
           <TextBlock Classes="h2" Text="Version" Margin="0,8,0,0"/>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock x:Name="VersionText" VerticalAlignment="Center" Margin="0,0,8,0"/>

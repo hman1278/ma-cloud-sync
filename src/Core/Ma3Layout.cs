@@ -13,21 +13,82 @@ public static partial class Ma3Layout
     /// <summary>Folder in gma3_library for cloud files that have no home in grandMA3. Never synced back.</summary>
     const string Downloads = "cloud_downloads";
 
-    // Folder inside gma3_library -> category in the cloud. Anything else in gma3_library goes to "Library".
-    static readonly (string Folder, string Category)[] LibraryMap =
+    /// <param name="Group">Heading in the settings. Empty for the kinds that are on from the start; the others are off until somebody ticks them.</param>
+    public record Kind(string Category, string Folder, string Group = "");
+
+    /// <summary>Folders inside gma3_library and their place in the cloud. The first match counts, so a folder inside another one comes first.
+    /// The plugin has the same list.</summary>
+    public static readonly Kind[] Kinds =
     [
-        ("datapools/macros", "Macros"),
-        ("datapools/plugins", "Plugins"),
-        ("users", "Users"),
-        ("userprofiles", "User Profiles"),
-        ("fixturetypes", "Fixture Profiles"),
-        ("fixturetyperesources", "Fixture Resources"),
-        ("mvr", Mvr),
-        ("", Rest),
+        new("Macros", "datapools/macros"),
+        new("Plugins", "datapools/plugins"),
+        new("Fixture Profiles", "fixturetypes"),
+        new("Fixture Resources", "fixturetyperesources"),
+        new("MVR", "mvr"),
+        new("Users", "users"),
+        new("Sequences", "datapools/sequences", "Pools"),
+        new("Groups", "datapools/groups", "Pools"),
+        new("Presets", "datapools/presets", "Pools"),
+        new("Pages", "datapools/executorpages", "Pools"),
+        new("Executor Configurations", "datapools/executorconfigurations", "Pools"),
+        new("Layouts", "datapools/layouts", "Pools"),
+        new("Timecodes", "datapools/timecodes", "Pools"),
+        new("Timers", "datapools/timers", "Pools"),
+        new("MAtricks", "datapools/matricks", "Pools"),
+        new("Filters", "datapools/filters", "Pools"),
+        new("Worlds", "datapools/worlds", "Pools"),
+        new("Quickeys", "datapools/quickeys", "Pools"),
+        new("Shapes", "datapools/shapes", "Pools"),
+        new("Generators", "datapools/generators", "Pools"),
+        new("Bitmaps", "datapools/bitmaps", "Pools"),
+        new("Data Pools", "datapools", "Pools"),
+        new("Appearances", "appearances", "Looks and media"),
+        new("Scribbles", "scribbles", "Looks and media"),
+        new("Images", "media/images", "Looks and media"),
+        new("Symbols", "media/symbols", "Looks and media"),
+        new("Videos", "media/videos", "Looks and media"),
+        new("Sounds", "media/sounds", "Looks and media"),
+        new("Color Themes", "colorthemes", "Looks and media"),
+        new("Views", "userprofiles/views", "Parts of a user profile"),
+        new("View Buttons", "userprofiles/viewbuttons", "Parts of a user profile"),
+        new("Screen Configurations", "userprofiles/screenconfigurations", "Parts of a user profile"),
+        new("Cameras", "userprofiles/cameras", "Parts of a user profile"),
+        new("Encoder Bars", "userprofiles/encoderbar", "Parts of a user profile"),
+        new("Gels", "userprofiles/gels", "Parts of a user profile"),
+        new("Keyboard Shortcuts", "userprofiles/keyboardshortcuts", "Parts of a user profile"),
+        new("Render Qualities", "userprofiles/renderqualities", "Parts of a user profile"),
+        new("Stages", "patch/stages", "Patch, inputs and outputs"),
+        new("DMX Curves", "patch/dmxcurves", "Patch, inputs and outputs"),
+        new("Patch", "patch", "Patch, inputs and outputs"),
+        new("DC Remotes", "inout/dcremotes", "Patch, inputs and outputs"),
+        new("MIDI Remotes", "inout/midiremotes", "Patch, inputs and outputs"),
+        new("DMX Remotes", "inout/dmxremotes", "Patch, inputs and outputs"),
+        new("OSC", "inout/osc", "Patch, inputs and outputs"),
+        new("Art-Net", "inout/artnet", "Patch, inputs and outputs"),
+        new("sACN", "inout/sacn", "Patch, inputs and outputs"),
+        new("Output Configurations", "inout/outputconfigurations", "Patch, inputs and outputs"),
+        new("Device Configurations", "inout/deviceconfigurations", "Patch, inputs and outputs"),
+        new("Agendas", "agendas", "Show and network"),
+        new("Template Shows", "templateshows", "Show and network"),
+        new("Network Keys", "netkeys", "Show and network"),
+        new("Certificates", "certificates", "Show and network"),
+        new("User Profiles", "userprofiles"),
+        new(Rest, ""),
     ];
 
-    public static readonly string[] Categories =
-        [Shows, Backups, .. LibraryMap.Select(m => m.Category), Other];
+    /// <summary>Kinds that are only synced when somebody asks for them.</summary>
+    public static readonly string[] Optional = [.. Kinds.Where(k => k.Group != "").Select(k => k.Category)];
+
+    public static readonly string[] Standard = [Shows, Backups, .. Kinds.Where(k => k.Group == "").Select(k => k.Category), Other];
+
+    public static readonly string[] Categories = [.. Standard, .. Optional];
+
+    /// <summary>Whether files of the first kind were stored as the second one before they got a folder of their own.</summary>
+    public static bool UsedToBe(string now, string before) =>
+        now == Mvr ? before is Rest or Other : before is Rest or "User Profiles" && Optional.Contains(now);
+
+    /// <summary>Name to show for a cloud folder.</summary>
+    public static string Label(string category) => category switch { Rest => "Other library items", Other => "Files from other folders", _ => category };
 
     /// <summary>The cloud folder for a name somebody typed, or null when it cannot be used. Names grandMA3 uses keep their spelling.</summary>
     public static string? FolderName(string typed, IEnumerable<string> existing)
@@ -109,8 +170,8 @@ public static partial class Ma3Layout
         {
             var rel = Rel(lib, f);
             if (rel.StartsWith(Downloads + "/", StringComparison.OrdinalIgnoreCase)) continue;
-            var (folder, cat) = LibraryMap.First(m => m.Folder == "" || rel.StartsWith(m.Folder + "/", StringComparison.OrdinalIgnoreCase));
-            if (folder == "" && IsMvr(f)) cat = Mvr;
+            var (cat, folder, _) = Kinds.First(m => m.Folder == "" || rel.StartsWith(m.Folder + "/", StringComparison.OrdinalIgnoreCase));
+            if (folder is "" or "patch" && IsMvr(f)) (cat, folder) = (Mvr, "");
             var rest = folder == "" ? rel : rel[(folder.Length + 1)..];
             yield return new(f, Rel(sourcePath, f), $"MA3/{cat}/{rest}");
         }
@@ -124,8 +185,8 @@ public static partial class Ma3Layout
         if (p.Length < 3 || p[0] != "MA3") return null;
         if (p[1] == Shows) return "shared/shows/" + p[2];
         if (p[1] == Backups) return "shared/backups/" + p[2];
-        var m = LibraryMap.FirstOrDefault(x => x.Category == p[1]);
-        if (m.Category == null) return $"gma3_library/{Downloads}/{p[1]}/{p[2]}"; // a folder somebody made up
+        var m = Kinds.FirstOrDefault(x => x.Category == p[1]);
+        if (m == null) return $"gma3_library/{Downloads}/{p[1]}/{p[2]}"; // a folder somebody made up
         return m.Folder == "" ? $"gma3_library/{p[2]}" : $"gma3_library/{m.Folder}/{p[2]}";
     }
 

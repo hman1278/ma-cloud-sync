@@ -12,6 +12,7 @@ The app does not sign in to OneDrive. It copies files into the folder that the O
 | Folder | Contents |
 | --- | --- |
 | `MA3/Showfiles`, `MA3/Macros`, … | Current files, sorted by kind |
+| `MA3/Sequences`, `MA3/Presets`, … | Optional kinds. Stored under `MA3/Library` and `MA3/User Profiles` before 1.8.0 |
 | `MA3/MVR` | MVR files, wherever they were found |
 | `MA3/` + your own name | Folders added in the app under Laptop & USB |
 | `Other` | Files from folders that are not grandMA3 folders |

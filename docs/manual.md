@@ -30,7 +30,19 @@ Add a folder asks what is in it. Choose Sort it for me for grandMA3 folders or a
 
 MVR files go to their own MVR folder, wherever they are found.
 
+Settings > What to sync decides what is copied. Open More things grandMA3 can export for sequences, presets, groups, layouts, appearances, views and the rest. Those are off until you tick them. Network keys and certificates are secrets, so only tick them if the whole crew may have them.
+
 Deleting a file on a laptop or stick never deletes it from the cloud.
+
+## Browsing and downloading files
+
+Files shows everything in the cloud. Double-click a folder to open it, and press Back to go up. Search looks in the open folder and everything below it.
+
+Select files or whole folders (hold Ctrl for more than one) and press Download. The app asks where to save them. Folders keep everything inside them in place.
+
+Copy to laptop or USB puts files where grandMA3 looks for them instead.
+
+If a different file with the same name is already there, it is renamed and kept.
 
 ## Installing the plugin
 
@@ -40,7 +52,7 @@ A console: switch on Consoles can connect, choose this laptop's address, plug in
 
 In grandMA3: open the Plugins pool, edit an empty plugin, tap Import, choose Internal or the stick, and pick MACloudSync. Tap the plugin to open it.
 
-The plugin shows its own version and the version of the app at the top of its menu. They only work together when the first two numbers are the same: plugin 1.7.2 works with app 1.7.5, but not with 1.8.0. If they differ, the plugin says so: update the app, then install the plugin from it again.
+The plugin shows its own version and the version of the app at the top of its menu. They only work together when the first two numbers are the same: plugin 1.8.0 works with app 1.8.3, but not with 1.7.2. If they differ, the plugin says so: update the app, then install the plugin from it again.
 
 ## Connecting a console to a laptop
 
@@ -64,11 +76,13 @@ Laptops that share the same cloud folder share one pairing code, so switching be
 
 Save + upload show: saves the current show and sends it.
 
-Sync everything: saves the show, exports its macros, plugins, users, user profiles and fixture types, and sends everything new or changed on the station. Exported items get the show name in front, for example "Festival - Blackout.xml".
+Sync everything: saves the show, exports its macros, plugins, users, user profiles and fixture types, and sends everything new or changed on the station. It also does this for sequences, presets and other things you ticked in the app under Settings > What to sync > More things grandMA3 can export. A big show can have thousands of them, so tick only what you need. Exported items get the show name in front, for example "Festival - Blackout.xml".
 
-Get from cloud: lists of showfiles, macros, plugins, fixture profiles, MVR files, users, your own folders and everything else. Pick one file or get the whole list.
+Get from cloud: lists of showfiles, macros, plugins, fixture profiles, MVR files, users and your own folders. Everything else holds the other folders. Pick one file or get the whole list.
 
 Send to cloud: the same lists for files on the station. Macros and other pool items only appear once they are exported. The last line does that for you.
+
+Main folders: choose which folders the lists show first. All the others are under Everything else. Each station remembers its own choice.
 
 Connection: change laptop, or check what this station supports.
 
@@ -88,11 +102,11 @@ Everyone picks the same shared folder under Settings. The computers do not talk 
 
 The same file on ten laptops is stored once. An edited file replaces the cloud copy, and the old one is kept as an older version. A second copy only appears when two people changed the same file separately.
 
-To work on someone else's latest show, copy it from Cloud library first. Then your edits update that show instead of making a second copy.
+To work on someone else's latest show, use Files > Copy to laptop or USB first. Then your edits update that show instead of making a second copy.
 
 ## Older versions, conflicts and deleted files
 
-When a file changes, the previous one is kept: Cloud library > Older versions.
+When a file changes, the previous one is kept: Files > Older versions.
 
 If two people change the same show separately, both are kept. The second gets a name and date behind it.
 

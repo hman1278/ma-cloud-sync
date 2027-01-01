@@ -150,6 +150,10 @@ public sealed class ConsoleServer(SyncService sync) : IDisposable
                 await Reply(stream, 200, path);
                 break;
 
+            case ("GET", "/also"): // optional kinds to include in "Sync everything"
+                await Reply(stream, 200, string.Join("\n", sync.Settings.AlsoSync));
+                break;
+
             case ("GET", "/list"):
             {
                 var lib = sync.FirstOnline() ?? throw new LibraryOfflineException("No cloud folder is available");

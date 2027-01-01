@@ -54,8 +54,8 @@ public sealed class SyncTests : IDisposable
         Write("stick/holiday photos/x.jpg", "private");
         Sync(Pc("pc"), "pc");
         Sync(Usb("stick"), "stick");
-        Assert.Equal(["MA3/Fixture Profiles/spot.xml", "MA3/Library/patch/stages/s.xml", "MA3/Macros/m.xml",
-            "MA3/Plugins/sub/p.lua", "MA3/Showfiles/A.show", "MA3/Showfiles/B.show", "MA3/Users/u.xml"], Cloud());
+        Assert.Equal(["MA3/Fixture Profiles/spot.xml", "MA3/Macros/m.xml",
+            "MA3/Plugins/sub/p.lua", "MA3/Showfiles/A.show", "MA3/Showfiles/B.show", "MA3/Stages/s.xml", "MA3/Users/u.xml"], Cloud());
     }
 
     [Fact]
@@ -123,12 +123,20 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(["MA3/Plots/stage.pdf", "Other/mix/a.txt"], Cloud());
     }
 
+    static string Repo
+    {
+        get
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(root!.FullName, "README.md"))) root = root.Parent;
+            return root.FullName;
+        }
+    }
+
     [Fact]
     public void App_core_hub_and_plugin_have_matching_versions()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root!.FullName, "README.md"))) root = root.Parent;
-        string V(string f, string pattern) => System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(root.FullName, f)), pattern).Groups[1].Value;
+        string V(string f, string pattern) => System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(Repo, f)), pattern).Groups[1].Value;
         var app = V("src/App/App.csproj", "<Version>(.+?)<");
         Assert.Equal(app, V("src/Core/Core.csproj", "<Version>(.+?)<"));
         Assert.Equal(app, V("src/Hub/Hub.csproj", "<Version>(.+?)<"));
@@ -455,8 +463,9 @@ public sealed class SyncTests : IDisposable
         var (srv, s) = Server(svc);
         using var _ = srv;
         var o = await Plugin(s, "desk", "Console", null, "Get from cloud", "Macros", "Get all 2", "Fixture Resources", "gobos/star.png",
-            "Everything else", "patch/stages/hall.xml", "Files from other", "docs/rider.pdf", "Fixture Profiles", "< Back");
-        Assert.Contains("Showfiles  (1) | Macros  (2) | Fixture Profiles  (1) | Fixture Resources  (1) | Everything else in the library  (1) | Files from other folders  (1)", o);
+            "Everything else", "Stages", "hall.xml", "Everything else", "Files from other", "docs/rider.pdf", "Fixture Profiles", "< Back");
+        Assert.Contains("Showfiles  (1) | Macros  (2) | Fixture Profiles  (1) | Fixture Resources  (1) | Everything else  (2)", o);
+        Assert.Contains("< Back | Stages  (1) | Files from other folders  (1)", o);
         Assert.Equal("2", Read("desk/gma3_library/datapools/macros/m2.xml"));
         Assert.Equal("g", Read("desk/gma3_library/fixturetyperesources/gobos/star.png"));
         Assert.Equal("h", Read("desk/gma3_library/patch/stages/hall.xml"));
@@ -467,6 +476,7 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(before, Cloud());
         o = await Plugin(s, "desk", "Console", null, "Send to cloud");
         Assert.DoesNotContain("other folders", o);
+        Assert.Contains("Everything else  (1)", o);
         Assert.Contains("Macros  (2)", o);
     }
 
@@ -558,6 +568,104 @@ public sealed class SyncTests : IDisposable
         Assert.Matches(@"[1-9]\d* already in the cloud", o);
         Assert.Equal(9, Cloud().Length);
         Assert.False(Directory.Exists(P("cloud/_History")));
+    }
+
+    [Fact]
+    public async Task Sync_everything_includes_optional_kinds_only_when_ticked()
+    {
+        Directory.CreateDirectory(P("desk/shared/shows"));
+        Write("desk/gma3_library/datapools/sequences/by hand.xml", "h");
+        Write("desk/gma3_library/media/images/logo.png", "l");
+        using var svc = Service(new() { OneDrive = cloud });
+        var (srv, s) = Server(svc);
+        using var _ = srv;
+        await Plugin(s, "desk", "Console", "show", "Sync everything");
+        Assert.DoesNotContain(Cloud(), f => f.Contains("Sequences") || f.Contains("Images") || f.Contains("Presets"));
+
+        svc.Settings.AlsoSync = ["Sequences", "Presets"];
+        await Plugin(s, "desk", "Console", "show", "Sync everything");
+        Assert.Equal(["MA3/Presets/Festival - Color - Red.xml", "MA3/Presets/Festival - Dimmer - Full.xml", "MA3/Sequences/Festival - Main.xml", "MA3/Sequences/by hand.xml"],
+            Cloud().Where(f => f.Contains("Sequences") || f.Contains("Images") || f.Contains("Presets")).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Plugin_main_folders_can_be_chosen()
+    {
+        foreach (var f in new[] { "mvr/Hall.mvr", "datapools/sequences/s.xml", "datapools/macros/m.xml" }) Write("pc/gma3_library/" + f, f);
+        Sync(Pc("pc"), "pc");
+        Write("plots/p.pdf", "p");
+        Sync(new() { Id = "plots", Name = "plots", Path = P("plots"), Category = "Plots" }, "plots");
+        Directory.CreateDirectory(P("desk/shared/shows"));
+        using var svc = Service(new() { OneDrive = cloud });
+        var (srv, s) = Server(svc);
+        using var _ = srv;
+        Assert.Contains("Files in the cloud: Macros  (1) | MVR files  (1) | Plots  (1) | Everything else  (1)", await Plugin(s, "desk", "Console", null, "Get from cloud"));
+        await Plugin(s, "desk", "Console", null, "Main folders", "[x]  MVR", "[x]  Plots", "[   ]  Sequences", "< Done");
+        var o = await Plugin(s, "desk", "Console", null, "Get from cloud", "Everything else", "MVR files", "Hall.mvr");
+        Assert.Contains("Files in the cloud: Macros  (1) | Sequences  (1) | Everything else  (2)", o);
+        Assert.Equal("mvr/Hall.mvr", Read("desk/gma3_library/mvr/Hall.mvr"));
+        await Plugin(s, "desk", "Console", null, "Main folders", "Back to the standard", "< Done");
+        Assert.Contains("MVR files  (1) | Plots  (1) | Everything else  (1)", await Plugin(s, "desk", "Console", null, "Get from cloud"));
+    }
+
+    [Fact]
+    public void Plugin_sorts_files_like_the_app()
+    {
+        var lua = File.ReadAllText(Path.Combine(Repo, "plugin/ma3/MACloudSync.lua"));
+        var rows = System.Text.RegularExpressions.Regex.Matches(lua, @"^  \{ ""(.+?)"", ""(.*?)""(.*) \},$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value.Contains("also = true")));
+        Assert.Equal(Ma3Layout.Kinds.Select(k => (k.Category, k.Folder, k.Group != "")), rows);
+        foreach (var k in Ma3Layout.Kinds)
+            Assert.Equal($"gma3_library/{(k.Folder == "" ? "" : k.Folder + "/")}a.xml", Ma3Layout.InstallPath($"MA3/{k.Category}/a.xml"));
+    }
+
+    [Fact]
+    public void Optional_kinds_are_off_and_move_out_of_the_old_folder_when_ticked()
+    {
+        var set = new Settings();
+        Assert.Contains("Sequences", set.Skipped);
+        Assert.DoesNotContain("Macros", set.Skipped);
+        set.AlsoSync = ["Sequences", "Views"];
+        Assert.DoesNotContain("Sequences", set.Skipped);
+
+        // The way 1.7.2 stored them.
+        Write("pc/gma3_library/datapools/sequences/s.xml", "1");
+        Write("pc/gma3_library/userprofiles/views/v.xml", "2");
+        Sync(Pc("pc"), "pc");
+        foreach (var (now, old) in new[] { ("Sequences/s.xml", "Library/datapools/sequences/s.xml"), ("Views/v.xml", "User Profiles/views/v.xml") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(P("cloud/MA3/" + old))!);
+            File.Move(P("cloud/MA3/" + now), P("cloud/MA3/" + old));
+            foreach (var f in Directory.GetFiles(P("data-anna/state"), "*.json", SearchOption.AllDirectories))
+                File.WriteAllText(f, File.ReadAllText(f).Replace("MA3/" + now, "MA3/" + old));
+        }
+        Write("pc/gma3_library/datapools/sequences/s.xml", "changed");
+        engine.Sync(Pc("pc"), P("pc"), Lib, new Settings().Skipped);
+        Assert.Equal(["MA3/Library/datapools/sequences/s.xml", "MA3/User Profiles/views/v.xml"], Cloud());
+        Assert.Equal("1", Read("cloud/MA3/Library/datapools/sequences/s.xml"));
+        engine.Sync(Pc("pc"), P("pc"), Lib, set.Skipped);
+        Assert.Equal(["MA3/Sequences/s.xml", "MA3/Views/v.xml"], Cloud());
+        Assert.Equal("changed", Read("cloud/MA3/Sequences/s.xml"));
+    }
+
+    [Fact]
+    public void Browses_folders_and_downloads_them_as_they_are()
+    {
+        foreach (var f in new[] { "MA3/Macros/a.xml", "MA3/Macros/Tour/b.xml", "MA3/Macros/Tour/Old/b.xml", "MA3/Library/x.xml", "Other/docs/rider.pdf" }) Write("cloud/" + f, f);
+        var all = Lib.List();
+        var (folders, files) = CloudFolders.In(all, "");
+        Assert.Equal([("Files from other folders", 1), ("Macros", 3), ("Other library items", 1)], folders.Select(f => (f.Name, f.Count)));
+        Assert.Empty(files);
+        (folders, files) = CloudFolders.In(all, "MA3/Macros");
+        Assert.Equal("MA3/Macros/Tour", Assert.Single(folders).Path);
+        Assert.Equal("a.xml", Assert.Single(files).Name);
+        Assert.Equal(["MA3/Macros", "", "", "Other"], new[] { "MA3/Macros/Tour", "MA3/Macros", "Other", "Other/docs" }.Select(CloudFolders.Parent));
+
+        foreach (var (f, name) in CloudFolders.ToSave(all, ["MA3/Macros/Tour"], [.. files, .. all.Where(f => f.Name == "b.xml")]))
+            engine.Download(Lib, f.Path, null, P("out"), null, name);
+        Assert.Equal(["Tour/Old/b.xml", "Tour/b.xml", "a.xml"], Directory.GetFiles(P("out"), "*", SearchOption.AllDirectories).Select(f => Ma3Layout.Rel(P("out"), f)).Order(StringComparer.Ordinal));
+        // The same name from two folders: neither replaces the other.
+        Assert.Equal(["Macros/Tour/Old/b.xml", "b.xml"], CloudFolders.ToSave(all, [], all.Where(f => f.Name == "b.xml").OrderBy(f => f.Path.Length)).Select(x => x.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

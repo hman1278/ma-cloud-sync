@@ -32,6 +32,11 @@ public class Settings
     public Destination? OneDrive { get; set; }
     public Destination? Nas { get; set; }
     public HashSet<string> SkippedCategories { get; set; } = [Ma3Layout.Backups];
+    /// <summary>Kinds from Ma3Layout.Optional that somebody switched on.</summary>
+    public HashSet<string> AlsoSync { get; set; } = [];
+    [JsonIgnore] public HashSet<string> Skipped => [.. SkippedCategories, .. Ma3Layout.Optional.Except(AlsoSync)];
+    /// <summary>Where files were last downloaded to.</summary>
+    public string DownloadFolder { get; set; } = "";
     /// <summary>Name the plugin shows for this computer.</summary>
     [JsonIgnore] public string StationName { get; set; } = Environment.MachineName;
     /// <summary>Public GitHub project ("owner/name") that new versions come from. Empty switches online updates off.</summary>

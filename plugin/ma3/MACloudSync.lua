@@ -5,21 +5,75 @@
 local DEFAULT = { host = "@HOST@", port = "@PORT@", code = "@CODE@" }
 local TITLE = "MA Cloud Sync"
 local PAGE = 8
-local VERSION = "1.7.2" -- always the same as the Windows app it comes with
+local VERSION = "1.8.0" -- always the same as the Windows app it comes with
 
--- Same sorting as the app: cloud category, folder inside gma3_library. The last one takes everything else.
+-- Same list as in the app: cloud folder, folder inside gma3_library, and where the items are in the show (if this plugin can export them).
+-- The first match counts, and the last one takes everything else. Kinds with also = true are only part of
+-- "Sync everything" when they are ticked in the app.
 local KINDS = {
-  { "Macros", "datapools/macros" },
-  { "Plugins", "datapools/plugins" },
-  { "Users", "users" },
-  { "User Profiles", "userprofiles" },
-  { "Fixture Profiles", "fixturetypes" },
+  { "Macros", "datapools/macros", items = function() return DataPool().Macros end },
+  { "Plugins", "datapools/plugins", items = function() return DataPool().Plugins end },
+  { "Fixture Profiles", "fixturetypes", items = function() return Patch().FixtureTypes end },
   { "Fixture Resources", "fixturetyperesources" },
   { "MVR", "mvr" },
+  { "Users", "users", items = function() return ShowData().Users end },
+  { "Sequences", "datapools/sequences", items = function() return DataPool().Sequences end, also = true },
+  { "Groups", "datapools/groups", items = function() return DataPool().Groups end, also = true },
+  { "Presets", "datapools/presets", items = function() return DataPool().PresetPools end, nested = true, also = true },
+  { "Pages", "datapools/executorpages", items = function() return DataPool().Pages end, also = true },
+  { "Executor Configurations", "datapools/executorconfigurations", items = function() return DataPool().Configurations end, also = true },
+  { "Layouts", "datapools/layouts", items = function() return DataPool().Layouts end, also = true },
+  { "Timecodes", "datapools/timecodes", items = function() return DataPool().Timecodes end, also = true },
+  { "Timers", "datapools/timers", items = function() return DataPool().Timers end, also = true },
+  { "MAtricks", "datapools/matricks", items = function() return DataPool().MAtricks end, also = true },
+  { "Filters", "datapools/filters", items = function() return DataPool().Filters end, also = true },
+  { "Worlds", "datapools/worlds", items = function() return DataPool().Worlds end, also = true },
+  { "Quickeys", "datapools/quickeys", items = function() return DataPool().Quickeys end, also = true },
+  { "Shapes", "datapools/shapes", items = function() return DataPool().Shapes end, also = true },
+  { "Generators", "datapools/generators", also = true },
+  { "Bitmaps", "datapools/bitmaps", also = true },
+  { "Data Pools", "datapools", also = true },
+  { "Appearances", "appearances", items = function() return ShowData().Appearances end, also = true },
+  { "Scribbles", "scribbles", items = function() return ShowData().Scribbles end, also = true },
+  { "Images", "media/images", also = true },
+  { "Symbols", "media/symbols", also = true },
+  { "Videos", "media/videos", also = true },
+  { "Sounds", "media/sounds", also = true },
+  { "Color Themes", "colorthemes", also = true },
+  { "Views", "userprofiles/views", items = function() return CurrentProfile().Views end, also = true },
+  { "View Buttons", "userprofiles/viewbuttons", also = true },
+  { "Screen Configurations", "userprofiles/screenconfigurations", items = function() return CurrentProfile().ScreenConfigurations end, also = true },
+  { "Cameras", "userprofiles/cameras", items = function() return CurrentProfile().Cameras end, also = true },
+  { "Encoder Bars", "userprofiles/encoderbar", items = function() return CurrentProfile().EncoderBarPool end, also = true },
+  { "Gels", "userprofiles/gels", also = true },
+  { "Keyboard Shortcuts", "userprofiles/keyboardshortcuts", also = true },
+  { "Render Qualities", "userprofiles/renderqualities", items = function() return CurrentProfile().RenderQualities end, also = true },
+  { "Stages", "patch/stages", items = function() return Patch().Stages end, also = true },
+  { "DMX Curves", "patch/dmxcurves", also = true },
+  { "Patch", "patch", also = true },
+  { "DC Remotes", "inout/dcremotes", items = function() return ShowData().Remotes.DCRemotes end, also = true },
+  { "MIDI Remotes", "inout/midiremotes", items = function() return ShowData().Remotes.MIDIRemotes end, also = true },
+  { "DMX Remotes", "inout/dmxremotes", items = function() return ShowData().Remotes.DmxRemotes end, also = true },
+  { "OSC", "inout/osc", also = true },
+  { "Art-Net", "inout/artnet", also = true },
+  { "sACN", "inout/sacn", also = true },
+  { "Output Configurations", "inout/outputconfigurations", also = true },
+  { "Device Configurations", "inout/deviceconfigurations", also = true },
+  { "Agendas", "agendas", also = true },
+  { "Template Shows", "templateshows", also = true },
+  { "Network Keys", "netkeys", also = true },
+  { "Certificates", "certificates", also = true },
+  { "User Profiles", "userprofiles", items = function() return ShowData().UserProfiles end },
   { "Library", "" },
 }
-local ORDER = { "Showfiles", "Macros", "Plugins", "Fixture Profiles", "Fixture Resources", "MVR", "Users", "User Profiles", "Library", "Show Backups", "Other" }
-local LABEL = { MVR = "MVR files", Library = "Everything else in the library", Other = "Files from other folders" }
+local ORDER = { "Showfiles", "Macros", "Plugins", "Fixture Profiles", "Fixture Resources", "MVR", "Users", "User Profiles" }
+-- Folders in the main list until somebody chooses others. Folders added in the Windows app are in it too.
+local MAIN, KNOWN = {}, {}
+for _, k in ipairs(ORDER) do MAIN[k] = true end
+for _, k in ipairs(KINDS) do if k.also then ORDER[#ORDER + 1] = k[1] end end
+for _, k in ipairs({ "Library", "Show Backups", "Other" }) do ORDER[#ORDER + 1] = k end
+for _, k in ipairs(ORDER) do KNOWN[k] = true end
+local LABEL = { MVR = "MVR files", Library = "Other library items", Other = "Files from other folders" }
 
 local display
 local socket
@@ -276,24 +330,29 @@ local function stationFiles()
   local function add(kind, f, install)
     local name = f.name
     if name:match("%.tmp$") or name:match("MACloudSync%.%w+$") then return end
-    if kind == "Library" and name:lower():match("%.mvr$") then kind = "MVR" end
     all[kind] = all[kind] or {}
     table.insert(all[kind], { name = name, install = install, time = f.time, size = f.size })
   end
   for _, f in ipairs(files(folder("Showfiles"))) do add("Showfiles", f, "shared/shows/" .. f.name) end
   local lib = folder("Library")
-  local hasLfs = pcall(require, "lfs")
-  for _, k in ipairs(KINDS) do
-    for _, f in ipairs(files(lib .. (k[2] ~= "" and "/" .. k[2] or ""))) do
-      local taken = f.name:match("^cloud_downloads/")
-      if k[2] == "" and hasLfs then
-        for _, other in ipairs(KINDS) do
-          if other[2] ~= "" and f.name:sub(1, #other[2] + 1) == other[2] .. "/" then taken = true end
-        end
-      end
-      if not taken then add(k[1], f, "gma3_library/" .. (k[2] ~= "" and k[2] .. "/" or "") .. f.name) end
+  local function sort(rel)
+    for _, k in ipairs(KINDS) do
+      if k[2] == "" then return k[1], rel end
+      if rel:sub(1, #k[2] + 1):lower() == k[2] .. "/" then return k[1], rel:sub(#k[2] + 2) end
     end
   end
+  local function addAll(dir)
+    for _, f in ipairs(files(lib .. (dir ~= "" and "/" .. dir or ""))) do
+      local rel = (dir ~= "" and dir .. "/" or "") .. f.name
+      if not rel:match("^cloud_downloads/") then
+        local kind, name = sort(rel)
+        if (kind == "Library" or kind == "Patch") and rel:lower():match("%.mvr$") then kind, name = "MVR", rel end
+        add(kind, { name = name, time = f.time, size = f.size }, "gma3_library/" .. rel)
+      end
+    end
+  end
+  if pcall(require, "lfs") then addAll("") -- looks inside folders by itself
+  else for _, k in ipairs(KINDS) do addAll(k[2]) end end
   for _, list in pairs(all) do table.sort(list, function(a, b) return a.time > b.time end) end
   return all
 end
@@ -332,30 +391,69 @@ local function sizeText(n)
   return string.format("%.1f MB", n / 1048576)
 end
 
--- Category list, then file list. act(files) gets one file, or all of them. Returns when the user backs out.
+-- Which folders are in the main list is remembered as "+Sequences|-MVR". The others are under Everything else.
+local function choices()
+  local c = {}
+  for sign, k in getVar("folders"):gmatch("([+-])([^|]+)") do c[k] = sign == "+" end
+  return c
+end
+
+local function isMain(kind, c)
+  if c[kind] ~= nil then return c[kind] end
+  return MAIN[kind] or not KNOWN[kind]
+end
+
+local function setMain(kind, on)
+  local c, out = choices(), {}
+  c[kind] = on
+  for k, v in pairs(c) do out[#out + 1] = (v and "+" or "-") .. k end
+  table.sort(out)
+  setVar("folders", table.concat(out, "|"))
+end
+
+-- All kinds in a fixed order, then the folders somebody added in the Windows app.
+local function inOrder(all)
+  local kinds, own = {}, {}
+  for _, k in ipairs(ORDER) do if all[k] then kinds[#kinds + 1] = k end end
+  for k in pairs(all) do if not KNOWN[k] then own[#own + 1] = k end end
+  table.sort(own)
+  for _, k in ipairs(own) do kinds[#kinds + 1] = k end
+  return kinds
+end
+
+-- Folder list, then file list. act(files) gets one file, or all of them. Returns when the user backs out.
 local function browse(where, verb, load, act, extra)
   while true do
     local all, err = load()
     if not all then return box(err) end
-    local kinds, lines = {}, {}
-    local known = {}
-    for _, k in ipairs(ORDER) do known[k] = true if all[k] then kinds[#kinds + 1] = k end end
-    local own = {} -- folders somebody added in the Windows app
-    for k in pairs(all) do if not known[k] then own[#own + 1] = k end end
-    table.sort(own)
-    for _, k in ipairs(own) do kinds[#kinds + 1] = k end
-    for i, k in ipairs(kinds) do lines[i] = (LABEL[k] or k) .. "  (" .. #all[k] .. ")" end
-    if #kinds == 0 and not extra then return box("There is nothing " .. where .. " yet.") end
+    local main, rest, count, c = {}, {}, 0, choices()
+    for _, k in ipairs(inOrder(all)) do
+      if isMain(k, c) then main[#main + 1] = k else rest[#rest + 1] = k count = count + #all[k] end
+    end
+    if #main + #rest == 0 and not extra then return box("There is nothing " .. where .. " yet.") end
+    local function line(k) return (LABEL[k] or k) .. "  (" .. #all[k] .. ")" end
+    local lines = {}
+    for i, k in ipairs(main) do lines[i] = line(k) end
+    if #rest > 0 then lines[#lines + 1] = "Everything else  (" .. count .. ")" end
     if extra then lines[#lines + 1] = extra[1] end
     local pick = choose("Files " .. where, lines)
     if not pick then return end
-    local list = all[kinds[pick]]
-    if not list then extra[2]() goto again end
+    local kind = main[pick]
+    if not kind and #rest > 0 and pick == #main + 1 then
+      lines = { "< Back" }
+      for _, k in ipairs(rest) do lines[#lines + 1] = line(k) end
+      pick = choose("Everything else " .. where, lines)
+      if not pick then return end
+      kind = rest[pick - 1]
+      if not kind then goto again end
+    end
+    if not kind then extra[2]() goto again end
+    local list = all[kind]
     lines = { "< Back" }
     if #list > 1 then lines[2] = verb .. " all " .. #list end
     local first = #lines
     for _, f in ipairs(list) do lines[#lines + 1] = f.name .. (f.detail and "   -   " .. f.detail or "") end
-    pick = choose((LABEL[kinds[pick]] or kinds[pick]) .. " " .. where, lines)
+    pick = choose((LABEL[kind] or kind) .. " " .. where, lines)
     if not pick then return end
     if pick > first then act({ list[pick - first] })
     elseif pick == 2 then act(list) end
@@ -504,41 +602,55 @@ end
 
 -- Pool items live inside the show, so they only become files when exported. The show name goes in front, so this
 -- never overwrites something exported by hand or from another show.
-local function exportShow(show)
+local function exportShow(show, also)
   local prefix = show:gsub("%.show$", "") .. " - "
-  local sources = {
-    { "datapools/macros", function() return DataPool().Macros end },
-    { "datapools/plugins", function() return DataPool().Plugins end },
-    { "fixturetypes", function() return Patch().FixtureTypes end },
-    { "users", function() return ShowData().Users end },
-    { "userprofiles", function() return ShowData().UserProfiles end },
-  }
   local count, problems = 0, {}
-  for _, src in ipairs(sources) do
-    local ok, items = pcall(function() return src[2]():Children() end)
-    if not ok or type(items) ~= "table" then
-      problems[#problems + 1] = src[1]:match("[^/]+$")
-    else
-      local dir, used = folder("Library") .. "/" .. src[1], {}
-      pcall(function() CreateDirectoryRecursive(dir) end)
-      for i, item in pairs(items) do
-        local named, name = pcall(function() return item.Name end)
-        name = named and name and tostring(name) or ""
-        -- This plugin holds the pairing code, so it stays out.
-        if name ~= "" and not name:lower():match("^ma ?cloud ?sync") then
-          local file = (prefix .. name):gsub('[%c<>:"/\\|?*]', "_")
-          if used[file:lower()] then file = file .. " " .. tostring(i) end
-          used[file:lower()] = true
-          file = file .. ".xml"
-          local good = pcall(function() item:Export(dir, file) end)
-          if good and exists(dir .. "/" .. file) then count = count + 1
-          else problems[#problems + 1] = name end
-        end
-        if coroutine.isyieldable() then coroutine.yield() end
+  local function export(src, pool, group, used)
+    local ok, items = pcall(function() return pool:Children() end)
+    if not ok or type(items) ~= "table" then problems[#problems + 1] = src[1] return end
+    local dir = folder("Library") .. "/" .. src[2]
+    pcall(function() CreateDirectoryRecursive(dir) end)
+    for i, item in pairs(items) do
+      local named, name = pcall(function() return item.Name end)
+      name = named and name and tostring(name) or ""
+      -- This plugin holds the pairing code, so it stays out.
+      if name ~= "" and not name:lower():match("^ma ?cloud ?sync") then
+        local file = (prefix .. group .. name):gsub('[%c<>:"/\\|?*]', "_")
+        if used[file:lower()] then file = file .. " " .. tostring(i) end
+        used[file:lower()] = true
+        file = file .. ".xml"
+        local good = pcall(function() item:Export(dir, file) end)
+        if good and exists(dir .. "/" .. file) then count = count + 1
+        else problems[#problems + 1] = name end
       end
+      if coroutine.isyieldable() then coroutine.yield() end
+    end
+  end
+  for _, src in ipairs(KINDS) do
+    if src.items and (not src.also or also[src[1]]) then
+      local used = {}
+      local ok, pool = pcall(src.items)
+      if ok and src.nested then -- one pool per preset type
+        local good, pools = pcall(function() return pool:Children() end)
+        if good and type(pools) == "table" then
+          for _, p in pairs(pools) do
+            local named, name = pcall(function() return p.Name end)
+            export(src, p, named and name and tostring(name) .. " - " or "", used)
+          end
+        else problems[#problems + 1] = src[1] end
+      else export(src, ok and pool or nil, "", used) end
     end
   end
   return count, problems
+end
+
+-- Optional kinds that are ticked in the app. Without a connection, the answer from last time.
+local function alsoSync()
+  local text = request("GET", "/also")
+  if text then setVar("also", (text:gsub("\n", "|"))) end
+  local also = {}
+  for k in getVar("also"):gmatch("[^|]+") do also[k] = true end
+  return also
 end
 
 local function exportReport(count, problems)
@@ -553,7 +665,8 @@ local function syncEverything()
   Cmd("SaveShow")
   local show = currentShow(folder("Showfiles"))
   if not show then return box("No show file was found in\n" .. folder("Showfiles")) end
-  local summary = exportReport(exportShow(show))
+  local also = alsoSync()
+  local summary = exportReport(exportShow(show, also))
 
   -- Skip what this laptop or hub already received from this station.
   local already = {}
@@ -566,6 +679,7 @@ local function syncEverything()
   local offline = not text and not status
   if offline then lastErr = err end
   local all = stationFiles()
+  for _, k in ipairs(KINDS) do if k.also and not also[k[1]] then all[k[1]] = nil end end
   for _, kind in ipairs(ORDER) do
     for _, f in ipairs(all[kind] or {}) do
       local stamp = string.format("%.0f:%.0f", f.size, f.time)
@@ -683,6 +797,23 @@ local function connection()
   else connect(saved[pick - 2]) end
 end
 
+-- What the lists show first. Kept on this station.
+local function chooseFolders()
+  local all = cloudFiles() or {}
+  for _, k in ipairs(ORDER) do all[k] = all[k] or {} end
+  for k in pairs(choices()) do all[k] = all[k] or {} end
+  local kinds = inOrder(all)
+  while true do
+    local c, lines = choices(), { "< Done" }
+    for _, k in ipairs(kinds) do lines[#lines + 1] = (isMain(k, c) and "[x]  " or "[   ]  ") .. (LABEL[k] or k) end
+    lines[#lines + 1] = "Back to the standard folders"
+    local pick = choose("Main folders. The rest is under Everything else", lines)
+    if not pick or pick == 1 then return end
+    if pick == #lines then setVar("folders", "")
+    else setMain(kinds[pick - 1], not isMain(kinds[pick - 1], c)) end
+  end
+end
+
 local function main(displayHandle)
   display = displayHandle
   local ok, s = pcall(require, "socket")
@@ -713,6 +844,7 @@ local function main(displayHandle)
       { value = 2, name = "Sync everything" },
       { value = 3, name = "Get from cloud" },
       { value = 4, name = "Send to cloud" },
+      { value = 6, name = "Main folders" },
       { value = 5, name = "Connection" },
       { value = 0, name = "Close" },
     })
@@ -721,11 +853,12 @@ local function main(displayHandle)
       saveAndUpload,
       syncEverything,
       function() browse("in the cloud", "Get", cloudFiles, download) end,
-      function() browse("on this station", "Send", stationFiles, upload, { "+ Export macros, plugins, users and fixtures from this show", function()
+      function() browse("on this station", "Send", stationFiles, upload, { "+ Export macros and other items from this show", function()
         local show = currentShow(folder("Showfiles"))
-        if show then box(exportReport(exportShow(show))) else box("Save the show first.") end
+        if show then box(exportReport(exportShow(show, alsoSync()))) else box("Save the show first.") end
       end }) end,
       connection,
+      chooseFolders,
     })[r.result])
     if not good then say(problem) box("Something went wrong.\n\n" .. tostring(problem)) end
     ::again::

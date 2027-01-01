@@ -214,7 +214,7 @@ public sealed class SyncService : IDisposable
 
     // Somebody chose these, by sending them from the plugin or by giving the folder a kind, so "What to sync" does not apply.
     static readonly HashSet<string> NoSkips = [];
-    HashSet<string> Skips(Source s) => s.Kind == SourceKind.Console || s.Category != "" ? NoSkips : Settings.SkippedCategories;
+    HashSet<string> Skips(Source s) => s.Kind == SourceKind.Console || s.Category != "" ? NoSkips : Settings.Skipped;
 
     /// <summary>Folders inside this source that have a kind of their own, so nothing is uploaded twice.</summary>
     List<string> Nested(Source s, string path)
@@ -293,8 +293,8 @@ public sealed class SyncService : IDisposable
     /// <summary>First destination that is reachable: OneDrive if possible, otherwise the NAS.</summary>
     public Library? FirstOnline() => Settings.Destinations.Select(d => new Library(d)).FirstOrDefault(l => l.Online);
 
-    public string Download(Library lib, string cloudPath, CloudVersion? version, string path, Source? source)
-    { lock (gate) return engine.Download(lib, cloudPath, version, path, source); }
+    public string Download(Library lib, string cloudPath, CloudVersion? version, string path, Source? source, string? name = null)
+    { lock (gate) return engine.Download(lib, cloudPath, version, path, source, name); }
 
     public void Delete(Library lib, string cloudPath)
     {

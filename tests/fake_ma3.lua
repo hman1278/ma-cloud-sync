@@ -39,7 +39,8 @@ local function item(name) return { Name = name, Export = function(self, dir, fil
   if name == "Broken" then error("no") end
   local f = assert(io.open(dir .. "/" .. file, "w")) f:write("<x>" .. name .. "</x>") f:close() return true end } end
 local function pool(...) local t = {} for i, n in ipairs({ ... }) do t[i] = item(n) end return { Children = function() return t end } end
-function DataPool() return { Macros = pool("Blackout", "Go/Stop", "Blackout"), Plugins = pool("MA Cloud Sync", "Picker") } end
+function DataPool() return { Macros = pool("Blackout", "Go/Stop", "Blackout"), Plugins = pool("MA Cloud Sync", "Picker"), Sequences = pool("Main"),
+  PresetPools = { Children = function() local d, c = pool("Full"), pool("Red") d.Name, c.Name = "Dimmer", "Color" return { d, c } end } } end
 function Patch() return { FixtureTypes = pool("My Spot") } end
 function ShowData() return { Users = pool("Admin"), UserProfiles = pool("Default", "Broken") } end
 function SyncFS() end

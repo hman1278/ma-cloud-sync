@@ -65,9 +65,9 @@ public class SyncEngine(Action<Activity> log)
     {
         var fi = new FileInfo(f.FullPath);
         var known = records.GetValueOrDefault(f.RelPath);
-        // Before 1.6.0, MVR files were stored with the other library items.
+        // Some kinds were stored with the other library items before they got a folder of their own.
         var moved = false;
-        if (known != null && Ma3Layout.CategoryOf(f.CloudPath) == Ma3Layout.Mvr && Ma3Layout.CategoryOf(known.CloudPath) is Ma3Layout.Rest or Ma3Layout.Other)
+        if (known != null && Ma3Layout.UsedToBe(Ma3Layout.CategoryOf(f.CloudPath), Ma3Layout.CategoryOf(known.CloudPath)))
         {
             var (old, now) = (lib.Exists(known.CloudPath), lib.Exists(f.CloudPath));
             if (old && !now) lib.Move(known.CloudPath, f.CloudPath);
@@ -139,12 +139,13 @@ public class SyncEngine(Action<Activity> log)
     }
 
     /// <summary>Copies a library file, or one of its old versions, to a PC folder or USB stick.</summary>
-    public string Download(Library lib, string cloudPath, CloudVersion? version, string targetPath, Source? source)
+    /// <param name="name">Name or relative path in the target folder, when it is not a synced one.</param>
+    public string Download(Library lib, string cloudPath, CloudVersion? version, string targetPath, Source? source, string? name = null)
     {
         if (!lib.Online) throw new LibraryOfflineException($"{lib.Dest.Name} is not available");
         var from = version?.FullPath ?? lib.Full(cloudPath);
         var target = source == null
-            ? Ma3Layout.Under(targetPath, Path.GetFileName(cloudPath))
+            ? Ma3Layout.Under(targetPath, name ?? Path.GetFileName(cloudPath))
             : Ma3Layout.TargetFor(targetPath, cloudPath, source);
         var hash = Library.HashFile(from);
         if (File.Exists(target) && Library.HashFile(target) != hash)

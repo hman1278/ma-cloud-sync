@@ -12,7 +12,7 @@ namespace MACloudSync.App;
 
 public partial class MainWindow : Window
 {
-    const string All = "All types", FolderName = "MA Cloud Sync";
+    const string FolderName = "MA Cloud Sync";
     static readonly IBrush Good = Brush.Parse("#6FD08C"), Bad = Brush.Parse("#FF8A80"), Warn = Brush.Parse("#FFC400"), Dim = Brush.Parse("#A3ACB8");
 
     readonly SyncService sync;
@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     bool filling;
     int refreshQueued;
     int loadNumber;
+    string folder = ""; // shown on the Files page
 
     public bool Quitting { get; set; }
     public Action QuitApp { get; set; } = () => { };
@@ -36,14 +37,15 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         SyncButton.Click += (_, _) => sync.SyncAll();
-        CategoryPick.ItemsSource = new[] { All }.Concat(Ma3Layout.Categories).ToList();
-        CategoryPick.SelectedIndex = 0;
-        CategoryPick.SelectionChanged += (_, _) => FilterFiles();
-        LibraryPick.SelectionChanged += (_, _) => { if (!filling) LoadFiles(); };
+        UpButton.Click += (_, _) => OpenFolder(CloudFolders.Parent(folder));
+        Files.DoubleTapped += async (_, _) => await Guard(OpenSelected);
+        Files.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; await Guard(OpenSelected); } };
+        DownloadButton.Click += async (_, _) => await Guard(() => Download());
+        LibraryPick.SelectionChanged += (_, _) => { if (!filling) { folder = ""; LoadFiles(); } };
         Search.TextChanged += (_, _) => FilterFiles();
         RefreshButton.Click += (_, _) => LoadFiles();
         Files.SelectionChanged += (_, _) => SelectionChanged();
-        GetButton.Click += async (_, _) => await Guard(() => CopyTo(Selected, null));
+        GetButton.Click += async (_, _) => await Guard(() => CopyTo(null));
         VersionsButton.Click += async (_, _) => await Guard(ShowVersions);
         DeleteButton.Click += async (_, _) => await Guard(DeleteSelected);
         AddFolderButton.Click += async (_, _) => await Guard(AddFolder);
@@ -180,7 +182,10 @@ public partial class MainWindow : Window
     }
 
     Library? CurrentLibrary => Cfg.Destinations.ElementAtOrDefault(Math.Max(0, LibraryPick.SelectedIndex)) is { } d ? new Library(d) : null;
-    List<CloudFile> Selected => Files.SelectedItems!.OfType<ListBoxItem>().Select(i => (CloudFile)i.Tag!).ToList();
+    IEnumerable<object> Picked => Files.SelectedItems!.OfType<ListBoxItem>().Select(i => i.Tag!);
+    List<(CloudFile File, string Name)> ToSave => CloudFolders.ToSave(files, Picked.OfType<CloudFolder>().Select(f => f.Path), Picked.OfType<CloudFile>());
+    /// <summary>The selected files, including everything in selected folders.</summary>
+    List<CloudFile> Selected => ToSave.Select(x => x.File).ToList();
 
     async void LoadFiles()
     {
@@ -194,37 +199,49 @@ public partial class MainWindow : Window
             var list = await Task.Run(() => lib.List().OrderByDescending(f => f.Modified).ToList());
             if (mine != loadNumber) return;
             files = list;
-            FillCategoryPick();
+            while (folder != "" && !CloudFolders.Below(files, folder).Any()) folder = CloudFolders.Parent(folder); // emptied by somebody
             FilterFiles();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (mine == loadNumber) LibraryMessage.Text = e.Message; }
     }
 
-    void FillCategoryPick()
+    static string Shown(string folder) => folder == "" ? "All folders"
+        : string.Join("  ›  ", (folder.StartsWith("MA3/") ? folder[4..] : folder).Split('/').Select((p, i) => i == 0 ? Ma3Layout.Label(p) : p));
+
+    void OpenFolder(string path)
     {
-        var kinds = new[] { All }.Concat(Ma3Layout.Categories).Concat(files.Select(f => f.Category).Except(Ma3Layout.Categories).Order()).ToList();
-        if (CategoryPick.ItemsSource is IEnumerable<string> now && now.SequenceEqual(kinds)) return;
-        var before = CategoryPick.SelectedItem as string;
-        CategoryPick.ItemsSource = kinds;
-        CategoryPick.SelectedItem = before != null && kinds.Contains(before) ? before : All;
+        folder = path;
+        if (string.IsNullOrEmpty(Search.Text)) FilterFiles(); else Search.Text = ""; // which filters again
+    }
+
+    async Task OpenSelected()
+    {
+        if (Picked.Count() != 1) return;
+        if (Picked.First() is CloudFolder f) OpenFolder(f.Path); else await Download();
     }
 
     void FilterFiles()
     {
-        var cat = CategoryPick.SelectedItem as string;
         var q = Search.Text?.Trim() ?? "";
-        var show = files.Where(f => (cat is null or All || f.Category == cat) && f.Path.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        Files.ItemsSource = show.Select(f =>
+        // A search also looks inside the folders below this one.
+        var (folders, show) = q == "" ? CloudFolders.In(files, folder)
+            : ([], CloudFolders.Below(files, folder).Where(f => f.Path.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList());
+        Control Row(string icon, string name, string where, string size, DateTime time, bool bold)
         {
-            var g = new Grid { ColumnDefinitions = new("*,150,90,140"), ColumnSpacing = 12 };
-            var parts = f.Path.Split('/', 3);
-            g.Children.Add(new TextBlock { Text = parts[^1], TextTrimming = TextTrimming.CharacterEllipsis });
-            g.Children.Add(At(1, new TextBlock { Text = f.Category, Foreground = Dim }));
-            g.Children.Add(At(2, new TextBlock { Text = SizeText(f.Size), Foreground = Dim, TextAlignment = TextAlignment.Right }));
-            g.Children.Add(At(3, new TextBlock { Text = f.Modified.ToLocalTime().ToString("d MMM yyyy HH:mm"), Foreground = Dim, TextAlignment = TextAlignment.Right }));
-            return new ListBoxItem { Content = g, Tag = f };
-        }).ToList();
-        LibraryMessage.Text = show.Count > 0 ? "" : files.Count > 0 ? "Nothing matches." : "No files in the cloud yet.";
+            var g = new Grid { ColumnDefinitions = new("24,*,170,90,140"), ColumnSpacing = 12, Background = Brushes.Transparent };
+            g.Children.Add(new PathIcon { Data = Geometry.Parse(icon), Width = 16, Height = 16, Foreground = bold ? Warn : Dim });
+            g.Children.Add(At(1, new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal }));
+            g.Children.Add(At(2, new TextBlock { Text = where, Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis }));
+            g.Children.Add(At(3, new TextBlock { Text = size, Foreground = Dim, TextAlignment = TextAlignment.Right }));
+            g.Children.Add(At(4, new TextBlock { Text = time.ToLocalTime().ToString("d MMM yyyy HH:mm"), Foreground = Dim, TextAlignment = TextAlignment.Right }));
+            return g;
+        }
+        Files.ItemsSource = folders.Select(f => new ListBoxItem { Tag = f, Content = Row("M1,3 H6 L8,5 H15 V13 H1 Z", f.Name, f.Count == 1 ? "1 file" : $"{f.Count} files", SizeText(f.Size), f.Modified, true) })
+            .Concat(show.Select(f => new ListBoxItem { Tag = f, Content = Row("M3,1 H10 L13,4 V15 H3 Z", f.Name, q == "" ? "" : Shown(CloudFolders.Parent(f.Path)), SizeText(f.Size), f.Modified, false) })).ToList();
+        FolderText.Text = Shown(folder);
+        UpButton.IsVisible = folder != "";
+        Search.Watermark = folder == "" ? "Search all folders" : "Search this folder";
+        LibraryMessage.Text = folders.Count + show.Count > 0 ? "" : files.Count > 0 ? "Nothing matches." : "No files in the cloud yet.";
         SelectionChanged();
     }
 
@@ -233,24 +250,57 @@ public partial class MainWindow : Window
     void SelectionChanged()
     {
         var n = Selected.Count;
-        GetButton.IsEnabled = DeleteButton.IsEnabled = n > 0;
-        VersionsButton.IsEnabled = n == 1;
-        SelectionText.Text = n == 0 ? "" : $"{n} selected";
+        DownloadButton.IsEnabled = GetButton.IsEnabled = DeleteButton.IsEnabled = n > 0;
+        VersionsButton.IsEnabled = Picked.Count() == 1 && Picked.First() is CloudFile;
+        SelectionText.Text = n == 0 ? "" : n == 1 ? "1 file selected" : $"{n} files selected";
     }
 
-    async Task CopyTo(List<CloudFile> pick, CloudVersion? version)
+    /// <summary>Asks for a folder and saves the selection there, or one old version of a file.</summary>
+    async Task Download(CloudVersion? version = null)
     {
-        if (CurrentLibrary is not { } lib || pick.Count == 0) return;
+        if (CurrentLibrary is not { } lib || ToSave is not { Count: > 0 } pick) return;
+        var start = Directory.Exists(Cfg.DownloadFolder) ? Cfg.DownloadFolder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var what = pick.Count == 1 ? pick[0].File.Name : $"{pick.Count} files";
+        if (await PickFolder($"Where should {what} go?", start) is not { } path) return;
+        if (Cfg.Destinations.Any(d => Inside(path, d.Path)))
+        { await Tell("Pick another folder", "That is inside the cloud folder itself."); return; }
+        Cfg.DownloadFolder = path;
+        Cfg.Save();
+        var saved = await Copy(pick, (f, name) => sync.Download(lib, f.Path, version, path, null, name));
+        if (await Run("Downloaded", $"{what} → {path}", null, false, "Close", "Open folder", () => true))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", saved.Count == 1 ? $"/select,\"{saved[0]}\"" : $"\"{path}\""));
+    }
+
+    /// <summary>Copies one by one and shows how far it is.</summary>
+    async Task<List<string>> Copy(List<(CloudFile File, string Name)> pick, Func<CloudFile, string, string> copy)
+    {
+        var saved = new List<string>();
+        DownloadButton.IsEnabled = GetButton.IsEnabled = DeleteButton.IsEnabled = false;
+        try
+        {
+            foreach (var (f, name) in pick)
+            {
+                SelectionText.Text = pick.Count == 1 ? "Copying…" : $"Copying {saved.Count + 1} of {pick.Count}…";
+                saved.Add(await Task.Run(() => copy(f, name)));
+            }
+        }
+        catch (Exception e) when (pick.Count > 1 && e is IOException or UnauthorizedAccessException or ArgumentException)
+        { throw new IOException($"{saved.Count} of {pick.Count} files were copied, then it stopped at {pick[saved.Count].File.Name}.\n\n{e.Message}"); }
+        finally { SelectionChanged(); }
+        return saved;
+    }
+
+    /// <summary>Puts files where grandMA3 looks for them.</summary>
+    async Task CopyTo(CloudVersion? version)
+    {
+        if (CurrentLibrary is not { } lib || ToSave is not { Count: > 0 } pick) return;
         var places = Cfg.Sources.Where(s => sync.Locate(s) != null).ToList();
-        var choice = await Choose(pick.Count == 1 ? $"Copy {pick[0].Name} to" : $"Copy {pick.Count} files to",
-            "On a laptop or USB stick with grandMA3 folders, files go straight to the right place. A different file with the same name is renamed and kept.",
-            [.. places.Select(s => s.Name), "Another folder…"]);
-        if (choice < 0) return;
-        Source? source = choice < places.Count ? places[choice] : null;
-        var path = source != null ? sync.Locate(source) : await PickFolder("Copy to");
-        if (path == null) return;
-        await Task.Run(() => { foreach (var f in pick) sync.Download(lib, f.Path, version, path, source); });
-        await Tell("Done", pick.Count == 1 ? $"{pick[0].Name} was copied." : $"{pick.Count} files were copied.");
+        if (places.Count == 0) { await Tell("No laptop folder or USB stick", "Add one under Laptop & USB first, or use Download to save the files anywhere."); return; }
+        var choice = await Choose(pick.Count == 1 ? $"Copy {pick[0].File.Name} to" : $"Copy {pick.Count} files to",
+            "Files go straight to the right place for grandMA3. A different file with the same name is renamed and kept.", places.Select(s => s.Name).ToList());
+        if (choice < 0 || sync.Locate(places[choice]) is not { } path) return;
+        await Copy(pick, (f, _) => sync.Download(lib, f.Path, version, path, places[choice]));
+        await Tell("Done", pick.Count == 1 ? $"{pick[0].File.Name} was copied." : $"{pick.Count} files were copied.");
     }
 
     async Task ShowVersions()
@@ -258,9 +308,9 @@ public partial class MainWindow : Window
         if (CurrentLibrary is not { } lib || Selected.FirstOrDefault() is not { } f) return;
         var versions = await Task.Run(() => lib.Versions(f.Path));
         if (versions.Count == 0) { await Tell("No older versions", $"{f.Name} has not been changed since it was first uploaded."); return; }
-        var i = await Choose($"Older versions of {f.Name}", "Pick one to copy it to a laptop, USB stick or folder. The current cloud version stays as it is.",
+        var i = await Choose($"Older versions of {f.Name}", "Pick one to download it. The current cloud version stays as it is.",
             versions.Select(v => $"{v.When}   ·   {SizeText(v.Size)}").ToList());
-        if (i >= 0) await CopyTo([f], versions[i]);
+        if (i >= 0) await Download(versions[i]);
     }
 
     async Task DeleteSelected()
@@ -553,17 +603,23 @@ public partial class MainWindow : Window
 
     void FillCategories()
     {
-        foreach (var c in Ma3Layout.Categories)
+        CheckBox Box(string c, bool on, Action<bool> set)
         {
-            var box = new CheckBox { Content = c == "Library" ? "Other library items" : c == Ma3Layout.Other ? "Files from other folders" : c, IsChecked = !Cfg.SkippedCategories.Contains(c), Width = 210 };
-            box.IsCheckedChanged += (_, _) =>
-            {
-                // Replaced, not edited, because the sync thread may be reading it.
-                Cfg.SkippedCategories = box.IsChecked == true ? [.. Cfg.SkippedCategories.Where(x => x != c)] : [.. Cfg.SkippedCategories, c];
-                Cfg.Save();
-                sync.SyncAll();
-            };
-            CategoryChecks.Children.Add(box);
+            var box = new CheckBox { Content = Ma3Layout.Label(c), IsChecked = on, Width = 210 };
+            box.IsCheckedChanged += (_, _) => { set(box.IsChecked == true); Cfg.Save(); sync.SyncAll(); };
+            return box;
+        }
+        // The sets are replaced, not edited, because the sync thread may be reading them.
+        foreach (var c in Ma3Layout.Standard)
+            CategoryChecks.Children.Add(Box(c, !Cfg.SkippedCategories.Contains(c), on => Cfg.SkippedCategories = on ? [.. Cfg.SkippedCategories.Where(x => x != c)] : [.. Cfg.SkippedCategories, c]));
+        MoreChecks.Children.Add(new TextBlock { Classes = { "dim" }, Text = "These only become files when they are exported. Sync everything in the plugin exports most of the ones you tick. Color themes, media and a few others you export in grandMA3 yourself." });
+        foreach (var group in Ma3Layout.Kinds.Where(k => k.Group != "").GroupBy(k => k.Group))
+        {
+            var row = new WrapPanel();
+            foreach (var k in group)
+                row.Children.Add(Box(k.Category, Cfg.AlsoSync.Contains(k.Category), on => Cfg.AlsoSync = on ? [.. Cfg.AlsoSync, k.Category] : [.. Cfg.AlsoSync.Where(x => x != k.Category)]));
+            MoreChecks.Children.Add(new TextBlock { Text = group.Key, FontWeight = FontWeight.SemiBold, Margin = new(0, 6, 0, 0) });
+            MoreChecks.Children.Add(row);
         }
     }
 
