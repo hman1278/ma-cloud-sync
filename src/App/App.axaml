@@ -1,0 +1,21 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MACloudSync.App.App" RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#FFC400" RegionColor="#15181D" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.dim"><Setter Property="Foreground" Value="#A3ACB8"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#1E232A"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16,12"/>
+    </Style>
+    <Style Selector="Button.accent"><Setter Property="Foreground" Value="#15181D"/></Style>
+    <Style Selector="Button.accent /template/ ContentPresenter"><Setter Property="Foreground" Value="#15181D"/></Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter"><Setter Property="Foreground" Value="#15181D"/></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3D3A24"/></Style>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="15"/><Setter Property="MinHeight" Value="44"/><Setter Property="Padding" Value="16,8"/><Setter Property="MinWidth" Value="150"/></Style>
+  </Application.Styles>
+</Application>

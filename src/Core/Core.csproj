@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MACloudSync.Core</RootNamespace>
+    <AssemblyName>MACloudSync.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../plugin/ma3/MACloudSync.lua" LogicalName="MACloudSync.lua" />
+    <EmbeddedResource Include="../../plugin/ma3/MACloudSync.xml" LogicalName="MACloudSync.xml" />
+  </ItemGroup>
+</Project>

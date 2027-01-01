@@ -1,0 +1,15 @@
+# MA Cloud Sync hub: lets grandMA3 consoles save to the NAS without a laptop.
+services:
+  macloudsync:
+    image: mcr.microsoft.com/dotnet/runtime-deps:10.0
+    container_name: macloudsync
+    network_mode: host          # lets consoles find it automatically
+    restart: unless-stopped
+    environment:
+      MACLOUD_NAME: NAS hub     # the name the plugin shows
+    volumes:
+      - ./macloudsync-hub:/hub:ro
+      - ./data:/data
+      # CHANGE the left side to the same folder the Windows app uses as its NAS folder.
+      - /volume1/shows:/library
+    entrypoint: ["/bin/sh", "-c", "cp /hub /tmp/hub && chmod +x /tmp/hub && exec /tmp/hub"]

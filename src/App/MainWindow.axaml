@@ -1,0 +1,142 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MACloudSync.App.MainWindow" Title="MA Cloud Sync" Width="1060" Height="700" MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+  <TabControl x:Name="Tabs" TabStripPlacement="Left" Padding="0">
+
+    <TabItem Header="Status">
+      <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="24,20" RowSpacing="14">
+        <DockPanel>
+          <Button x:Name="SyncButton" DockPanel.Dock="Right" Classes="accent" Content="Sync now"/>
+          <TextBlock x:Name="Headline" Classes="h1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <StackPanel Grid.Row="1" Spacing="8">
+          <StackPanel x:Name="UpdateBox"/>
+          <StackPanel x:Name="Destinations" Spacing="8"/>
+        </StackPanel>
+        <TextBlock Grid.Row="2" Classes="h2" Text="Recent activity"/>
+        <Border Grid.Row="3" Classes="card" Padding="4">
+          <Panel>
+            <ListBox x:Name="ActivityList" Background="Transparent"/>
+            <TextBlock x:Name="NoActivity" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Uploads will show up here."/>
+          </Panel>
+        </Border>
+      </Grid>
+    </TabItem>
+
+    <TabItem Header="Cloud library">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,20" RowSpacing="12">
+        <TextBlock Classes="h1" Text="Cloud library"/>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+          <ComboBox x:Name="LibraryPick" MinWidth="120"/>
+          <ComboBox x:Name="CategoryPick" Grid.Column="1" MinWidth="170"/>
+          <TextBox x:Name="Search" Grid.Column="2" Watermark="Search"/>
+          <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh"/>
+        </Grid>
+        <Border Grid.Row="2" Classes="card" Padding="4">
+          <Panel>
+            <ListBox x:Name="Files" SelectionMode="Multiple" Background="Transparent"/>
+            <TextBlock x:Name="LibraryMessage" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="420"/>
+          </Panel>
+        </Border>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="GetButton" Classes="accent" Content="Copy to…"/>
+          <Button x:Name="VersionsButton" Content="Older versions…"/>
+          <Button x:Name="DeleteButton" Content="Delete from cloud…"/>
+          <TextBlock x:Name="SelectionText" Classes="dim" VerticalAlignment="Center" Margin="8,0"/>
+        </StackPanel>
+      </Grid>
+    </TabItem>
+
+    <TabItem Header="Laptop &amp; USB">
+      <ScrollViewer>
+        <StackPanel Margin="24,20" Spacing="14">
+          <TextBlock Classes="h1" Text="Laptop &amp; USB"/>
+          <TextBlock Classes="dim" Text="New and changed files here are copied to the cloud. Deleting a file here never deletes the cloud copy."/>
+          <StackPanel x:Name="SourceList" Spacing="8"/>
+          <StackPanel x:Name="NewUsbBox" Spacing="8">
+            <TextBlock Classes="h2" Text="USB sticks plugged in now" Margin="0,8,0,0"/>
+            <StackPanel x:Name="NewUsbList" Spacing="8"/>
+          </StackPanel>
+          <Button x:Name="AddFolderButton" Content="Add a folder…"/>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="MA3 plugin">
+      <ScrollViewer>
+        <StackPanel Margin="24,20" Spacing="14">
+          <TextBlock Classes="h1" Text="MA3 plugin"/>
+          <TextBlock Classes="dim" Text="The plugin saves the current show to the cloud, syncs its macros, plugins, users and fixture profiles, and brings files back. It works through this app, so this app must be running."/>
+          <TextBlock Classes="h2" Text="grandMA3 onPC on this laptop"/>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button x:Name="InstallPc" Classes="accent" Content="Install plugin on this laptop"/>
+            <TextBlock x:Name="InstallPcText" Classes="dim" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Classes="h2" Text="A grandMA3 console" Margin="0,8,0,0"/>
+          <TextBlock Classes="dim" Text="The console and this laptop must be on the same network. Only switch this on for a network you trust: files are sent unencrypted, protected by the pairing code."/>
+          <ToggleSwitch x:Name="NetworkToggle" OnContent="Consoles can connect" OffContent="Consoles cannot connect"/>
+          <Button x:Name="HelpButton" Content="How connecting works"/>
+          <StackPanel x:Name="ConsoleBox" Spacing="12">
+            <Border Classes="card">
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+                <TextBlock Classes="dim" Text="Address" VerticalAlignment="Center"/>
+                <ComboBox x:Name="AddressPick" Grid.Column="1" MinWidth="180"/>
+                <TextBlock Classes="dim" Grid.Row="1" Text="Pairing code" VerticalAlignment="Center"/>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                  <SelectableTextBlock x:Name="CodeText" FontSize="16" FontWeight="SemiBold" LetterSpacing="2" VerticalAlignment="Center"/>
+                  <Button x:Name="ChangeCode" Content="New code…"/>
+                </StackPanel>
+                <TextBlock Classes="dim" Grid.Row="2" Text="Port"/>
+                <SelectableTextBlock x:Name="PortText" Grid.Row="2" Grid.Column="1"/>
+              </Grid>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button x:Name="InstallUsb" Classes="accent" Content="Put plugin on a USB stick"/>
+              <TextBlock x:Name="InstallUsbText" Classes="dim" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+          <TextBlock x:Name="ServerError" Foreground="#FF8A80" TextWrapping="Wrap"/>
+          <TextBlock Classes="h2" Text="Then, in grandMA3" Margin="0,8,0,0"/>
+          <TextBlock Classes="dim" LineHeight="22" Text="1.  Open the Plugins pool and edit an empty plugin.&#10;2.  Tap Import, choose Internal (or the USB stick), and pick MACloudSync.&#10;3.  Tap the plugin in the pool to open its menu."/>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="Settings">
+      <ScrollViewer>
+        <StackPanel Margin="24,20" Spacing="14">
+          <TextBlock Classes="h1" Text="Settings"/>
+          <TextBlock Classes="h2" Text="Where files are stored"/>
+          <StackPanel x:Name="DestinationSettings" Spacing="8"/>
+          <TextBlock Classes="dim" Text="Sharing with your crew: one person shares the MA Cloud Sync folder from OneDrive with edit rights. Everyone else opens the share on onedrive.com, chooses Add shortcut to My files, and then picks that folder here."/>
+          <TextBlock Classes="h2" Text="What to sync" Margin="0,8,0,0"/>
+          <WrapPanel x:Name="CategoryChecks"/>
+          <TextBlock Classes="h2" Text="Version" Margin="0,8,0,0"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock x:Name="VersionText" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Button x:Name="OnlineButton" Classes="accent" Content="Check for updates"/>
+            <Button x:Name="UpdateButton" Content="Update from file…"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock x:Name="ProjectText" Classes="dim" VerticalAlignment="Center"/>
+            <Button x:Name="ProjectButton" Content="Change…"/>
+          </StackPanel>
+          <TextBlock Classes="h2" Text="General" Margin="0,8,0,0"/>
+          <CheckBox x:Name="AutoStart" Content="Start with Windows, in the background"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="ResendButton" Content="Upload missing files again…"/>
+            <Button x:Name="EmptyButton" Content="Permanently remove deleted files…"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="Manual">
+      <ScrollViewer>
+        <StackPanel x:Name="ManualList" Margin="24,20" Spacing="8">
+          <TextBlock Classes="h1" Text="Manual" Margin="0,0,0,6"/>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+  </TabControl>
+</Window>
