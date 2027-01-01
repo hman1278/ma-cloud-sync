@@ -22,6 +22,10 @@ The app never uploads its own plugin to your cloud folder, and **Sync everything
 
 If there is no connection, the show is saved on the station and put on a waiting list. The plugin offers to send it the next time it is connected.
 
+## Versions
+
+The top of the menu shows the version of the plugin and of the app it is connected to. The plugin refuses an app or hub older than `NEEDS_APP` in `MACloudSync.lua`, and says when the app comes with a newer plugin.
+
 ## What it sends
 
 The plugin only talks to the laptop or hub you connect it to. It sends the files you choose, the station's network name and the pairing code. The connection is not encrypted, so use it on a network you trust.

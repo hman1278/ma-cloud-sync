@@ -25,6 +25,10 @@ static class Manual
 
             Plug in a stick and press Always sync this stick. From then on it syncs every time it is plugged in. Only its grandMA3 folder is read. Each laptop has its own list of sticks.
 
+            Add a folder asks what is in it. Choose Sort it for me for grandMA3 folders or a mix. Choose MVR, Showfiles or another kind, and everything in that folder goes there in the cloud. Choose New cloud folder to make your own, such as Plots or Riders. In the plugin, files from your own folders are saved in gma3_library/cloud_downloads.
+
+            MVR files go to their own MVR folder, wherever they are found.
+
             Deleting a file on a laptop or stick never deletes it from the cloud.
             """),
         ("Installing the plugin", """
@@ -34,7 +38,7 @@ static class Manual
 
             In grandMA3: open the Plugins pool, edit an empty plugin, tap Import, choose Internal or the stick, and pick MACloudSync. Tap the plugin to open it.
 
-            After updating this app, install the plugin again to get its new features too.
+            The plugin shows its own version and the version of the app at the top of its menu. It does not work with an app older than it needs: it says so, and you update that laptop's app first. When the app has a newer plugin, the plugin tells you to install it again.
             """),
         ("Connecting a console to a laptop", """
             1.  Put the console and laptop on the same network, by cable or through the same switch or router. Their IP addresses must match in the same way, for example 192.168.0.10 and 192.168.0.20 with subnet mask 255.255.255.0.
@@ -57,7 +61,7 @@ static class Manual
 
             Sync everything: saves the show, exports its macros, plugins, users, user profiles and fixture types, and sends everything new or changed on the station. Exported items get the show name in front, for example "Festival - Blackout.xml".
 
-            Get from cloud: lists of showfiles, macros, plugins, fixture profiles, users and everything else. Pick one file or get the whole list.
+            Get from cloud: lists of showfiles, macros, plugins, fixture profiles, MVR files, users, your own folders and everything else. Pick one file or get the whole list.
 
             Send to cloud: the same lists for files on the station. Macros and other pool items only appear once they are exported. The last line does that for you.
 
@@ -100,6 +104,8 @@ static class Manual
             """),
         ("When something does not work", """
             Nothing answered on this network: check that both are on the same network, that Consoles can connect is on, and that Windows Firewall allows MACloudSync. Try Type an address.
+
+            The app is too old for this plugin: update the app on the laptop the plugin connects to.
 
             Wrong pairing code: compare it with the code under MA3 plugin.
 

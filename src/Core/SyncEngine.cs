@@ -24,7 +24,7 @@ public class SyncEngine(Action<Activity> log)
 
     /// <param name="resend">Also upload files that were deleted from the library.</param>
     public SyncResult Sync(Source source, string sourcePath, Library lib, IReadOnlySet<string> skipCategories,
-        bool resend = false, CancellationToken ct = default)
+        bool resend = false, CancellationToken ct = default, IReadOnlyCollection<string>? exclude = null)
     {
         var res = new SyncResult();
         if (!lib.Online) throw new LibraryOfflineException($"{lib.Dest.Name} is not available");
@@ -32,7 +32,7 @@ public class SyncEngine(Action<Activity> log)
         var dirty = false;
         try
         {
-            foreach (var f in Ma3Layout.Scan(sourcePath, source.Name, source.Kind != SourceKind.Folder))
+            foreach (var f in Ma3Layout.Scan(sourcePath, source, exclude))
             {
                 ct.ThrowIfCancellationRequested();
                 if (skipCategories.Contains(Ma3Layout.CategoryOf(f.CloudPath))) continue;
@@ -65,16 +65,24 @@ public class SyncEngine(Action<Activity> log)
     {
         var fi = new FileInfo(f.FullPath);
         var known = records.GetValueOrDefault(f.RelPath);
+        // Before 1.6.0, MVR files were stored with the other library items.
+        var moved = false;
+        if (known != null && Ma3Layout.CategoryOf(f.CloudPath) == Ma3Layout.Mvr && Ma3Layout.CategoryOf(known.CloudPath) is Ma3Layout.Rest or Ma3Layout.Other)
+        {
+            var (old, now) = (lib.Exists(known.CloudPath), lib.Exists(f.CloudPath));
+            if (old && !now) lib.Move(known.CloudPath, f.CloudPath);
+            if (moved = old != now) known.CloudPath = f.CloudPath;
+        }
         var missing = resend && !lib.Exists(known?.CloudPath ?? f.CloudPath);
-        if (known != null && known.Size == fi.Length && known.Mtime == fi.LastWriteTimeUtc && !missing) return false;
+        if (known != null && known.Size == fi.Length && known.Mtime == fi.LastWriteTimeUtc && !missing) return moved;
 
         var age = DateTime.UtcNow - fi.LastWriteTimeUtc;
-        if (age > TimeSpan.Zero && age < SettleTime) { res.Busy++; return false; }
+        if (age > TimeSpan.Zero && age < SettleTime) { res.Busy++; return moved; }
 
         var (size, mtime) = (fi.Length, fi.LastWriteTimeUtc);
         var hash = Library.HashFile(f.FullPath);
         fi.Refresh();
-        if (!fi.Exists || fi.Length != size || fi.LastWriteTimeUtc != mtime) { res.Busy++; return false; }
+        if (!fi.Exists || fi.Length != size || fi.LastWriteTimeUtc != mtime) { res.Busy++; return moved; }
 
         void Done(string cloudPath) => records[f.RelPath] = new() { Size = size, Mtime = mtime, Hash = hash, CloudPath = cloudPath };
 
@@ -137,7 +145,7 @@ public class SyncEngine(Action<Activity> log)
         var from = version?.FullPath ?? lib.Full(cloudPath);
         var target = source == null
             ? Ma3Layout.Under(targetPath, Path.GetFileName(cloudPath))
-            : Ma3Layout.TargetFor(targetPath, cloudPath, source.Kind == SourceKind.Usb);
+            : Ma3Layout.TargetFor(targetPath, cloudPath, source);
         var hash = Library.HashFile(from);
         if (File.Exists(target) && Library.HashFile(target) != hash)
         {

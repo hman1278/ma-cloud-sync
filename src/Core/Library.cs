@@ -167,6 +167,28 @@ public class Library(Destination dest)
         new DirectoryInfo(HistoryDir(cloudPath)).GetFiles().OrderByDescending(f => f.Name)
             .Select(f => new CloudVersion(f.FullName, f.LastWriteTime.ToString("d MMM yyyy HH:mm"), f.Length)).ToList();
 
+    /// <summary>Gives a file and its versions another place in the library.</summary>
+    public void Move(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Full(to))!);
+        File.Move(Full(from), Full(to));
+        var (oldHist, newHist) = (HistoryDir(from), HistoryDir(to));
+        if (Directory.Exists(oldHist) && !Directory.Exists(newHist))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(newHist)!);
+            Directory.Move(oldHist, newHist);
+        }
+        if (Hashes.Remove(from, out var h)) Hashes[to] = h;
+    }
+
+    /// <summary>Cloud folders that somebody made up, next to the ones for grandMA3.</summary>
+    public List<string> OwnFolders()
+    {
+        var d = Path.Combine(dest.Path, "MA3");
+        return !Directory.Exists(d) ? [] : Directory.EnumerateDirectories(d).Select(x => Path.GetFileName(x)!)
+            .Where(n => !Ma3Layout.Categories.Contains(n, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     /// <summary>Moves a file and its versions to _Deleted and remembers it, so no laptop or stick brings it back.</summary>
     public void Delete(string cloudPath)
     {

@@ -197,9 +197,19 @@ public partial class MainWindow : Window
             var list = await Task.Run(() => lib.List().OrderByDescending(f => f.Modified).ToList());
             if (mine != loadNumber) return;
             files = list;
+            FillCategoryPick();
             FilterFiles();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (mine == loadNumber) LibraryMessage.Text = e.Message; }
+    }
+
+    void FillCategoryPick()
+    {
+        var kinds = new[] { All }.Concat(Ma3Layout.Categories).Concat(files.Select(f => f.Category).Except(Ma3Layout.Categories).Order()).ToList();
+        if (CategoryPick.ItemsSource is IEnumerable<string> now && now.SequenceEqual(kinds)) return;
+        var before = CategoryPick.SelectedItem as string;
+        CategoryPick.ItemsSource = kinds;
+        CategoryPick.SelectedItem = before != null && kinds.Contains(before) ? before : All;
     }
 
     void FilterFiles()
@@ -291,7 +301,7 @@ public partial class MainWindow : Window
                 Cfg.Save();
                 FillSources();
             }, this);
-            SourceList.Children.Add(Card(s.Name, noMa ? "No grandMA3 folder on this stick yet" : (s.Kind == SourceKind.Usb ? "USB stick" + (here != null ? $" ({here})" : "") : s.Path) + last,
+            SourceList.Children.Add(Card(s.Name, noMa ? "No grandMA3 folder on this stick yet" : (s.Kind == SourceKind.Usb ? "USB stick" + (here != null ? $" ({here})" : "") : s.Path) + (s.Category != "" ? $"  →  {s.Category}" : "") + last,
                 here != null ? "Connected" : s.Kind == SourceKind.Usb ? "Not plugged in" : "Folder not found", here != null ? Good : s.Kind == SourceKind.Usb ? Dim : Bad, remove));
         }
         if (Cfg.Sources.Count == 0) SourceList.Children.Add(new TextBlock { Classes = { "dim" }, Text = "Nothing is being synced yet." });
@@ -316,18 +326,34 @@ public partial class MainWindow : Window
         return N(a).StartsWith(N(b), StringComparison.OrdinalIgnoreCase);
     }
 
+    const string NewFolder = "New cloud folder…";
+
     async Task AddFolder()
     {
-        if (await PickFolder("Folder to sync", Ma3Layout.DefaultWindowsRoot) is not { } path) return;
+        var own = await Task.Run(() => sync.FirstOnline()?.OwnFolders() ?? []);
+        own = own.Union(Cfg.Sources.Select(s => s.Category).Where(c => c != "" && !Ma3Layout.Categories.Contains(c))).ToList();
+        string[] kinds = ["", NewFolder, .. own, Ma3Layout.Mvr, .. Ma3Layout.Categories.Where(c => c is not (Ma3Layout.Mvr or Ma3Layout.Backups or Ma3Layout.Rest or Ma3Layout.Other))];
+        var pick = await Choose("What is in the folder?", "Everything in it goes to that folder in the cloud. Choose the first one for grandMA3 folders or a mix.",
+            kinds.Select(k => k == "" ? "Sort it for me" : k).ToList());
+        if (pick < 0) return;
+        var category = kinds[pick];
+        if (category == NewFolder)
+        {
+            var typed = await Input("Name of the new cloud folder", "For example Plots, Riders or Media. Your crew sees it too.", "Name");
+            if (typed == null) return;
+            if (Ma3Layout.FolderName(typed, own) is not { } name2) { await Tell("That name cannot be used", "Use a short name without \\ / : * ? \" < > | that is not one of the app's own folders."); return; }
+            category = name2;
+        }
+        if (await PickFolder(category == "" ? "Folder to sync" : $"Folder for {category}", category == "" ? Ma3Layout.DefaultWindowsRoot : null) is not { } path) return;
         if (Cfg.Destinations.Any(d => Inside(path, d.Path) || Inside(d.Path, path)))
         { await Tell("Pick another folder", "This folder overlaps with the cloud folder, so it would sync into itself."); return; }
-        var root = Ma3Layout.FindRoot(path);
+        var root = category == "" ? Ma3Layout.FindRoot(path) : null;
         if (root == null && (Path.GetPathRoot(path) == path || path == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
-        { await Tell("Pick a smaller folder", "That would upload everything on the drive. Choose the folder that holds your grandMA3 files."); return; }
+        { await Tell("Pick a smaller folder", "That would upload everything on the drive. Choose the folder that holds the files you want to sync."); return; }
         path = root ?? path;
-        if (Cfg.Sources.Any(s => s.Path == path)) { await Tell("Already syncing", path); return; }
+        if (Cfg.Sources.Any(s => s.Path == path)) { await Tell("Already syncing", $"{path}\n\nTo change what it is for, stop syncing it first and add it again."); return; }
         var name = path.Equals(Ma3Layout.DefaultWindowsRoot, StringComparison.OrdinalIgnoreCase) ? Environment.MachineName : Path.GetFileName(path);
-        lock (Cfg) Cfg.Sources.Add(new() { Name = name, Path = path });
+        lock (Cfg) Cfg.Sources.Add(new() { Name = name, Path = path, Category = category });
         Cfg.Save();
         sync.SyncAll();
         FillSources();
@@ -344,16 +370,22 @@ public partial class MainWindow : Window
         AddressPick.SelectedItem = before != null && ips.Contains(before) ? before : ips.FirstOrDefault();
         CodeText.Text = Cfg.PairingCode;
         PortText.Text = Cfg.Port.ToString();
+        PluginVersion.Text = $"Plugin version {PluginInstaller.Version}. It needs this version of the app or newer, on every laptop it connects to.";
+        if (PcRoot() is { } pc && PluginInstaller.InstalledVersion(pc) is var there && there != PluginInstaller.Version)
+            InstallPcText.Text = there == null ? "" : $"Version {there} is installed. Install it again, then import it again in grandMA3.";
+        else if (InstallPcText.Text is null or "") InstallPcText.Text = PcRoot() == null ? "" : $"Version {PluginInstaller.Version} is installed.";
         ServerError.Text = server?.Error is { } e ? $"The plugin cannot connect. {e}" : "";
     }
 
+    string? PcRoot() => Cfg.Sources.Where(s => s.Kind == SourceKind.Folder && Directory.Exists(s.Path)).Select(s => Ma3Layout.FindRoot(s.Path)).FirstOrDefault(r => r != null)
+        ?? Ma3Layout.FindRoot(Ma3Layout.DefaultWindowsRoot);
+
     async Task InstallOnPc()
     {
-        var pc = Cfg.Sources.Where(s => s.Kind == SourceKind.Folder && Directory.Exists(s.Path)).Select(s => Ma3Layout.FindRoot(s.Path)).FirstOrDefault(r => r != null)
-            ?? Ma3Layout.FindRoot(Ma3Layout.DefaultWindowsRoot);
+        var pc = PcRoot();
         if (pc == null) { await Tell("grandMA3 onPC was not found", $"Expected it in {Ma3Layout.DefaultWindowsRoot}. If it is somewhere else, add that folder under Laptop & USB first."); return; }
         PluginInstaller.Install(pc, false, "127.0.0.1", Cfg.Port, Cfg.PairingCode);
-        InstallPcText.Text = "Installed. Now import it in grandMA3.";
+        InstallPcText.Text = $"Version {PluginInstaller.Version} installed. Now import it in grandMA3.";
     }
 
     async Task InstallOnUsb()
@@ -364,7 +396,7 @@ public partial class MainWindow : Window
         var i = sticks.Count == 1 ? 0 : await Choose("Which stick?", "", sticks.Select(v => $"{v.Label} ({v.Root})").ToList());
         if (i < 0) return;
         PluginInstaller.Install(sticks[i].Root, true, ip, Cfg.Port, Cfg.PairingCode);
-        InstallUsbText.Text = $"On {sticks[i].Label}. Import it on the console.";
+        InstallUsbText.Text = $"Version {PluginInstaller.Version} is on {sticks[i].Label}. Import it on the console.";
     }
 
     async Task NewCode()
@@ -578,7 +610,7 @@ public partial class MainWindow : Window
 
     Task<int> Choose(string title, string text, List<string> options)
     {
-        var list = new ListBox { ItemsSource = options, SelectedIndex = 0, MaxHeight = 300 };
+        var list = new ListBox { ItemsSource = options, SelectedIndex = 0, MaxHeight = 400 };
         return Run(title, text, list, -1, "Cancel", "Continue", () => list.SelectedIndex);
     }
 

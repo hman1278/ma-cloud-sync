@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 
 namespace MACloudSync.Core;
 
-public static class PluginInstaller
+public static partial class PluginInstaller
 {
     public const string BaseName = "MACloudSync";
 
@@ -12,6 +13,19 @@ public static class PluginInstaller
     {
         using var r = new StreamReader(typeof(PluginInstaller).Assembly.GetManifestResourceStream(name)!);
         return r.ReadToEnd();
+    }
+
+    [GeneratedRegex(@"^local VERSION = ""(\d+\.\d+\.\d+)""", RegexOptions.Multiline)]
+    private static partial Regex VersionLine();
+
+    /// <summary>Version of the plugin that comes with this app.</summary>
+    public static string Version { get; } = VersionLine().Match(Resource(BaseName + ".lua")).Groups[1].Value;
+
+    /// <summary>Version of the plugin in a grandMA3 folder, or null when it is not there.</summary>
+    public static string? InstalledVersion(string root)
+    {
+        var f = Path.Combine(root, "gma3_library", "datapools", "plugins", BaseName + ".lua");
+        return File.Exists(f) && VersionLine().Match(File.ReadAllText(f)) is { Success: true } m ? m.Groups[1].Value : null;
     }
 
     /// <summary>Writes the plugin with this PC's address and code filled in. Returns the folder it went to.</summary>

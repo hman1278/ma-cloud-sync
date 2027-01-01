@@ -8,7 +8,7 @@ public record SourceFile(string FullPath, string RelPath, string CloudPath);
 /// <summary>Knows where grandMA3 keeps things, on a Windows PC, a USB stick and a console.</summary>
 public static partial class Ma3Layout
 {
-    public const string Shows = "Showfiles", Backups = "Show Backups", Other = "Other";
+    public const string Shows = "Showfiles", Backups = "Show Backups", Other = "Other", Mvr = "MVR", Rest = "Library";
 
     /// <summary>Folder in gma3_library for cloud files that have no home in grandMA3. Never synced back.</summary>
     const string Downloads = "cloud_downloads";
@@ -22,11 +22,21 @@ public static partial class Ma3Layout
         ("userprofiles", "User Profiles"),
         ("fixturetypes", "Fixture Profiles"),
         ("fixturetyperesources", "Fixture Resources"),
-        ("", "Library"),
+        ("mvr", Mvr),
+        ("", Rest),
     ];
 
     public static readonly string[] Categories =
         [Shows, Backups, .. LibraryMap.Select(m => m.Category), Other];
+
+    /// <summary>The cloud folder for a name somebody typed, or null when it cannot be used. Names grandMA3 uses keep their spelling.</summary>
+    public static string? FolderName(string typed, IEnumerable<string> existing)
+    {
+        typed = typed.Trim();
+        if (typed.Length is 0 or > 40 || typed[0] is '_' or '.' || SafeName(typed) != typed) return null;
+        var name = Categories.Concat(existing).FirstOrDefault(c => c.Equals(typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
+        return name is Other or Rest or Backups ? null : name;
+    }
 
     [GeneratedRegex(@"^gma3_(\d+(?:\.\d+)+)$", RegexOptions.IgnoreCase)]
     private static partial Regex VersionDir();
@@ -57,16 +67,32 @@ public static partial class Ma3Layout
     /// <summary>onPC keeps shows in a folder per software version; sticks and consoles do not.</summary>
     static string SharedDir(string root) => Path.Combine(VersionDirs(root).FirstOrDefault() ?? root, "shared");
 
-    public static IEnumerable<SourceFile> Scan(string sourcePath, string sourceName, bool ma3Only)
+    // An installed copy of our own plugin holds this PC's pairing code, so it never goes to the shared library.
+    static bool IsOurPlugin(string f) => Path.GetFileName(f).StartsWith(PluginInstaller.BaseName, StringComparison.OrdinalIgnoreCase)
+        && Path.GetExtension(f).ToLowerInvariant() is ".lua" or ".xml";
+
+    /// <param name="exclude">Folders inside this one that are synced separately.</param>
+    public static IEnumerable<SourceFile> Scan(string sourcePath, Source source, IReadOnlyCollection<string>? exclude = null) =>
+        ScanAll(sourcePath, source).Where(f => !IsOurPlugin(f.FullPath) && (exclude == null || !exclude.Any(e => Inside(f.FullPath, e))));
+
+    public static bool Inside(string path, string folder) =>
+        Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    static IEnumerable<SourceFile> ScanAll(string sourcePath, Source source)
     {
+        if (source.Category != "")
+        {
+            foreach (var f in Files(sourcePath)) yield return new(f, Rel(sourcePath, f), $"MA3/{source.Category}/{Rel(sourcePath, f)}");
+            yield break;
+        }
         var root = FindRoot(sourcePath);
         if (root == null)
         {
-            if (ma3Only) yield break;
+            if (source.Kind != SourceKind.Folder) yield break;
             foreach (var f in Files(sourcePath))
             {
                 var rel = Rel(sourcePath, f);
-                yield return new(f, rel, IsShow(f) ? $"MA3/{Shows}/{rel}" : $"{Other}/{SafeName(sourceName)}/{rel}");
+                yield return new(f, rel, IsShow(f) ? $"MA3/{Shows}/{rel}" : IsMvr(f) ? $"MA3/{Mvr}/{rel}" : $"{Other}/{SafeName(source.Name)}/{rel}");
             }
             yield break;
         }
@@ -82,10 +108,9 @@ public static partial class Ma3Layout
         foreach (var f in Files(lib))
         {
             var rel = Rel(lib, f);
-            // Our own plugin holds this PC's pairing code, so it never goes to the shared library.
-            if (Path.GetFileName(f).StartsWith(PluginInstaller.BaseName, StringComparison.OrdinalIgnoreCase)) continue;
             if (rel.StartsWith(Downloads + "/", StringComparison.OrdinalIgnoreCase)) continue;
             var (folder, cat) = LibraryMap.First(m => m.Folder == "" || rel.StartsWith(m.Folder + "/", StringComparison.OrdinalIgnoreCase));
+            if (folder == "" && IsMvr(f)) cat = Mvr;
             var rest = folder == "" ? rel : rel[(folder.Length + 1)..];
             yield return new(f, Rel(sourcePath, f), $"MA3/{cat}/{rest}");
         }
@@ -100,15 +125,16 @@ public static partial class Ma3Layout
         if (p[1] == Shows) return "shared/shows/" + p[2];
         if (p[1] == Backups) return "shared/backups/" + p[2];
         var m = LibraryMap.FirstOrDefault(x => x.Category == p[1]);
-        if (m.Category == null) return null;
+        if (m.Category == null) return $"gma3_library/{Downloads}/{p[1]}/{p[2]}"; // a folder somebody made up
         return m.Folder == "" ? $"gma3_library/{p[2]}" : $"gma3_library/{m.Folder}/{p[2]}";
     }
 
     /// <summary>Full path where a cloud file should be placed on a PC or USB stick.</summary>
-    public static string TargetFor(string sourcePath, string cloudPath, bool isUsb)
+    public static string TargetFor(string sourcePath, string cloudPath, Source source)
     {
+        if (source.Category != "") return Under(sourcePath, cloudPath.Split('/', 3)[^1]);
         var install = InstallPath(cloudPath);
-        var root = FindRoot(sourcePath) ?? (isUsb ? Path.Combine(sourcePath, "grandMA3") : null);
+        var root = FindRoot(sourcePath) ?? (source.Kind == SourceKind.Usb ? Path.Combine(sourcePath, "grandMA3") : null);
         if (root == null || install == null) return Under(sourcePath, cloudPath.Split('/', 3)[^1]);
         return install.StartsWith("shared/") ? Under(SharedDir(root), install["shared/".Length..]) : Under(root, install);
     }
@@ -140,6 +166,7 @@ public static partial class Ma3Layout
     }
 
     static bool IsShow(string f) => f.EndsWith(".show", StringComparison.OrdinalIgnoreCase);
+    static bool IsMvr(string f) => f.EndsWith(".mvr", StringComparison.OrdinalIgnoreCase);
     public static string Rel(string root, string f) => Path.GetRelativePath(root, f).Replace('\\', '/');
 
     static readonly EnumerationOptions Walk = new()

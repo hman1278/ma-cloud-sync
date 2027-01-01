@@ -12,6 +12,7 @@ namespace MACloudSync.Core;
 /// </summary>
 public sealed class ConsoleServer(SyncService sync) : IDisposable
 {
+    static readonly string AppVersion = typeof(ConsoleServer).Assembly.GetName().Version!.ToString(3);
     const long MaxUpload = 4L << 30;
     TcpListener? listener;
     UdpClient? finder;
@@ -106,6 +107,10 @@ public sealed class ConsoleServer(SyncService sync) : IDisposable
         {
             case ("GET", "/ping"):
                 await Reply(stream, 200, sync.Settings.StationName);
+                break;
+
+            case ("GET", "/hello"): // since 1.6.0; the plugin refuses an app that does not know it
+                await Reply(stream, 200, $"{sync.Settings.StationName}\t{AppVersion}\t{PluginInstaller.Version}");
                 break;
 
             case ("POST", "/local") when local:

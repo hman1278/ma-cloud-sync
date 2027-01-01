@@ -15,6 +15,8 @@ public class Source
     public string Path { get; set; } = "";
     /// <summary>Volume serial number that identifies a USB stick.</summary>
     public string VolumeId { get; set; } = "";
+    /// <summary>Cloud folder that everything in this folder goes to, e.g. "MVR". Empty: sorted by where and what the files are.</summary>
+    public string Category { get; set; } = "";
 }
 
 public class Destination

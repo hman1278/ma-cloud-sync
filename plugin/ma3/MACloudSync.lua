@@ -5,7 +5,8 @@
 local DEFAULT = { host = "@HOST@", port = "@PORT@", code = "@CODE@" }
 local TITLE = "MA Cloud Sync"
 local PAGE = 8
-local VERSION = "1.1.0"
+local VERSION = "1.6.0"
+local NEEDS_APP = "1.6.0" -- oldest Windows app or hub this plugin works with
 
 -- Same sorting as the app: cloud category, folder inside gma3_library. The last one takes everything else.
 local KINDS = {
@@ -15,10 +16,11 @@ local KINDS = {
   { "User Profiles", "userprofiles" },
   { "Fixture Profiles", "fixturetypes" },
   { "Fixture Resources", "fixturetyperesources" },
+  { "MVR", "mvr" },
   { "Library", "" },
 }
-local ORDER = { "Showfiles", "Macros", "Plugins", "Fixture Profiles", "Fixture Resources", "Users", "User Profiles", "Library", "Show Backups", "Other" }
-local LABEL = { Library = "Everything else in the library", Other = "Files from other folders" }
+local ORDER = { "Showfiles", "Macros", "Plugins", "Fixture Profiles", "Fixture Resources", "MVR", "Users", "User Profiles", "Library", "Show Backups", "Other" }
+local LABEL = { MVR = "MVR files", Library = "Everything else in the library", Other = "Files from other folders" }
 
 local display
 local socket
@@ -164,6 +166,29 @@ local function request(method, path, body, sink, progress, conn)
   return text
 end
 
+-- "1.10.0" is newer than "1.9.0".
+local function older(a, b)
+  local x, y = a:gmatch("%d+"), b:gmatch("%d+")
+  for _ = 1, 3 do
+    local p, q = tonumber(x() or 0), tonumber(y() or 0)
+    if p ~= q then return p < q end
+  end
+  return false
+end
+
+-- Asks who is there. Returns name, app version, version of the plugin that comes with that app;
+-- or nil, error, status. Status is "old" when the app is too old for this plugin.
+local function hello(conn)
+  local text, err, status = request("GET", "/hello", nil, nil, nil, conn)
+  local name, app, bundled = (text or ""):match("^(.-)\t([%d%.]+)\t([%d%.]+)$")
+  if name and not older(app, NEEDS_APP) then return name, app, bundled end
+  if text or status == 404 then
+    return nil, "The app on " .. (conn or current()).name .. " is too old for this plugin.\n\nPlugin: " .. VERSION ..
+      "\nApp: " .. (app or "older than 1.6.0") .. "\nNeeded: " .. NEEDS_APP .. " or newer\n\nUpdate the Windows app, then open this plugin again.", "old"
+  end
+  return nil, err, status
+end
+
 local function withProgress(label, fn)
   local ok, bar = pcall(function() return StartProgress(TITLE .. ": " .. label) end)
   if not ok then bar = nil end
@@ -259,6 +284,7 @@ local function stationFiles()
   local function add(kind, f, install)
     local name = f.name
     if name:match("%.tmp$") or name:match("MACloudSync%.%w+$") then return end
+    if kind == "Library" and name:lower():match("%.mvr$") then kind = "MVR" end
     all[kind] = all[kind] or {}
     table.insert(all[kind], { name = name, install = install, time = f.time, size = f.size })
   end
@@ -320,9 +346,13 @@ local function browse(where, verb, load, act, extra)
     local all, err = load()
     if not all then return box(err) end
     local kinds, lines = {}, {}
-    for _, k in ipairs(ORDER) do
-      if all[k] then kinds[#kinds + 1] = k lines[#lines + 1] = (LABEL[k] or k) .. "  (" .. #all[k] .. ")" end
-    end
+    local known = {}
+    for _, k in ipairs(ORDER) do known[k] = true if all[k] then kinds[#kinds + 1] = k end end
+    local own = {} -- folders somebody added in the Windows app
+    for k in pairs(all) do if not known[k] then own[#own + 1] = k end end
+    table.sort(own)
+    for _, k in ipairs(own) do kinds[#kinds + 1] = k end
+    for i, k in ipairs(kinds) do lines[i] = (LABEL[k] or k) .. "  (" .. #all[k] .. ")" end
     if #kinds == 0 and not extra then return box("There is nothing " .. where .. " yet.") end
     if extra then lines[#lines + 1] = extra[1] end
     local pick = choose("Files " .. where, lines)
@@ -573,7 +603,7 @@ end
 -- Tests a connection, asking for the code if it is wrong, and makes it the one in use when it works.
 local function connect(c)
   while true do
-    local name, err, status = request("GET", "/ping", nil, nil, nil, c)
+    local name, err, status = hello(c)
     if name then
       c.name = name
       use(c)
@@ -670,7 +700,14 @@ local function main(displayHandle)
   loadDefault()
   local offered = false
   while true do
-    local name, err = request("GET", "/ping")
+    local name, err, bundled = hello()
+    if bundled == "old" then
+      local r = box(err, { { value = 1, name = "Connection" }, { value = 0, name = "Close" } })
+      if not r or not r.success or r.result ~= 1 then return end
+      local good, problem = pcall(connection)
+      if not good then say(problem) box("Something went wrong.\n\n" .. tostring(problem)) end
+      goto again
+    end
     local count = #waiting()
     if name and count > 0 and not offered then
       offered = true
@@ -678,7 +715,8 @@ local function main(displayHandle)
       if r and r.success and r.result == 1 then pcall(sendWaiting) end
       count = #waiting()
     end
-    local r = box((name and "Connected to " .. name or "Not connected. " .. tostring(err) .. "\nYou can still save. The show goes on the waiting list.") ..
+    local update = name and older(VERSION, bundled) and "\nA newer plugin (" .. bundled .. ") comes with this app. Install it again." or ""
+    local r = box("Plugin " .. VERSION .. (name and "   App " .. err or "") .. "\n" .. (name and "Connected to " .. name .. update or "Not connected. " .. tostring(err) .. "\nYou can still save. The show goes on the waiting list.") ..
       (count > 0 and "\n" .. count .. " file(s) waiting to be sent" or ""), {
       { value = 1, name = "Save + upload show" },
       { value = 2, name = "Sync everything" },
@@ -699,6 +737,7 @@ local function main(displayHandle)
       connection,
     })[r.result])
     if not good then say(problem) box("Something went wrong.\n\n" .. tostring(problem)) end
+    ::again::
   end
 end
 

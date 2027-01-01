@@ -191,7 +191,7 @@ public sealed class SyncService : IDisposable
             {
                 try
                 {
-                    var r = engine.Sync(s, path, new Library(d), s.Kind == SourceKind.Console ? NoSkips : Settings.SkippedCategories, again, stop.Token);
+                    var r = engine.Sync(s, path, new Library(d), Skips(s), again, stop.Token, Nested(s, path));
                     SetOnline(d, true);
                     if (r.Busy > 0) RequestSync(s.Id, Quiet);
                     report.Add((d.Name, r.Failed == 0 && r.Busy == 0, r.Failed > 0 ? $"{r.Failed} file(s) failed" : r.Busy > 0 ? "still being written" : "saved"));
@@ -212,8 +212,15 @@ public sealed class SyncService : IDisposable
         return report;
     }
 
-    // Somebody chose to send these from the plugin, so "What to sync" does not apply.
+    // Somebody chose these, by sending them from the plugin or by giving the folder a kind, so "What to sync" does not apply.
     static readonly HashSet<string> NoSkips = [];
+    HashSet<string> Skips(Source s) => s.Kind == SourceKind.Console || s.Category != "" ? NoSkips : Settings.SkippedCategories;
+
+    /// <summary>Folders inside this source that have a kind of their own, so nothing is uploaded twice.</summary>
+    List<string> Nested(Source s, string path)
+    {
+        lock (Settings) return Settings.Sources.Where(o => o.Id != s.Id && o.Path != "" && (o.Category != "" || s.Category != "") && Ma3Layout.Inside(o.Path, path)).Select(o => o.Path).ToList();
+    }
 
     void SetOnline(Destination d, bool online)
     {
@@ -266,12 +273,12 @@ public sealed class SyncService : IDisposable
     public List<(string Destination, bool Ok, string Message)>? SyncLocalFile(string file)
     {
         var full = Path.GetFullPath(file);
-        var s = AllSources().FirstOrDefault(s => s.Kind != SourceKind.Console && Locate(s) is { } p &&
-            full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        var s = AllSources().Where(s => s.Kind != SourceKind.Console && Locate(s) is { } p && Ma3Layout.Inside(full, p))
+            .MaxBy(s => Locate(s)!.Length); // the innermost folder decides
         if (s == null) return null;
         // Not part of what gets synced: let the plugin send it instead of claiming it was saved.
-        var entry = Ma3Layout.Scan(Locate(s)!, s.Name, s.Kind != SourceKind.Folder).FirstOrDefault(f => Path.GetFullPath(f.FullPath).Equals(full, StringComparison.OrdinalIgnoreCase));
-        if (entry == null || Settings.SkippedCategories.Contains(Ma3Layout.CategoryOf(entry.CloudPath))) return null;
+        var entry = Ma3Layout.Scan(Locate(s)!, s).FirstOrDefault(f => Path.GetFullPath(f.FullPath).Equals(full, StringComparison.OrdinalIgnoreCase));
+        if (entry == null || Skips(s).Contains(Ma3Layout.CategoryOf(entry.CloudPath))) return null;
         // MA3 has only just written the file, so give it time to count as finished.
         for (var i = 0; ; i++)
         {

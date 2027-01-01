@@ -59,6 +59,129 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public void Mvr_and_own_folders_have_their_own_place()
+    {
+        Write("pc/gma3_library/mvr/Hall.mvr", "1");
+        Write("pc/gma3_library/patch/Tent.MVR", "2");
+        Write("mix/rig/Club.mvr", "3");
+        Write("mix/notes.txt", "n");
+        Write("mix/plots/stage.pdf", "p");
+        Write("mix/plots/MACloudSync.lua", "has a code in it");
+        var plots = new Source { Id = "plots", Name = "plots", Path = P("mix/plots"), Category = "Plots" };
+        Sync(Pc("pc"), "pc");
+        engine.Sync(Pc("mix"), P("mix"), Lib, None, exclude: [P("mix/plots")]);
+        Sync(plots, "mix/plots");
+        Assert.Equal(["MA3/MVR/Hall.mvr", "MA3/MVR/patch/Tent.MVR", "MA3/MVR/rig/Club.mvr", "MA3/Plots/stage.pdf", "Other/mix/notes.txt"], Cloud());
+        Assert.Equal(["Plots"], Lib.OwnFolders());
+        Assert.Equal("gma3_library/mvr/rig/Club.mvr", Ma3Layout.InstallPath("MA3/MVR/rig/Club.mvr"));
+        Assert.Equal("gma3_library/cloud_downloads/Plots/stage.pdf", Ma3Layout.InstallPath("MA3/Plots/stage.pdf"));
+
+        // Copying it back to a folder with a kind puts it straight in there, and is not uploaded again.
+        File.Delete(P("mix/plots/stage.pdf"));
+        engine.Download(Lib, "MA3/Plots/stage.pdf", null, P("mix/plots"), plots);
+        Assert.Equal("p", Read("mix/plots/stage.pdf"));
+        Assert.Equal(0, Sync(plots, "mix/plots").Sent);
+    }
+
+    [Fact]
+    public void Mvr_from_older_versions_moves_to_the_new_folder_once()
+    {
+        foreach (var pc in new[] { "a", "b" })
+        {
+            Write(pc + "/gma3_library/mvr/Hall.mvr", "1");
+            Sync(Pc(pc), pc);
+        }
+        // Put everything back the way 1.5.1 left it.
+        Directory.CreateDirectory(P("cloud/MA3/Library/mvr"));
+        File.Move(P("cloud/MA3/MVR/Hall.mvr"), P("cloud/MA3/Library/mvr/Hall.mvr"));
+        foreach (var f in Directory.GetFiles(P("data-anna/state"), "*.json", SearchOption.AllDirectories))
+            File.WriteAllText(f, File.ReadAllText(f).Replace("MA3/MVR/", "MA3/Library/mvr/"));
+        Sync(Pc("a"), "a");
+        Assert.Equal(["MA3/MVR/Hall.mvr"], Cloud());
+        Write("b/gma3_library/mvr/Hall.mvr", "changed");
+        Sync(Pc("b"), "b");
+        Sync(Pc("a"), "a");
+        Assert.Equal(["MA3/MVR/Hall.mvr"], Cloud());
+        Assert.Equal("changed", Read("cloud/MA3/MVR/Hall.mvr"));
+        Assert.Single(Lib.Versions("MA3/MVR/Hall.mvr"));
+    }
+
+    [Theory]
+    [InlineData("Plots", "Plots")] [InlineData(" plots ", "plots")] [InlineData("RIDERS", "Riders")] [InlineData("mvr", "MVR")]
+    [InlineData("Other", null)] [InlineData("library", null)] [InlineData("a/b", null)] [InlineData("..", null)] [InlineData("_App", null)] [InlineData("con", null)] [InlineData("", null)]
+    public void Own_folder_names(string typed, string? expected) => Assert.Equal(expected, Ma3Layout.FolderName(typed, ["Riders"]));
+
+    [Fact]
+    public async Task Service_does_not_upload_a_folder_with_a_kind_twice()
+    {
+        Write("mix/a.txt", "a"); Write("mix/plots/stage.pdf", "p");
+        var s = new Settings { OneDrive = cloud, SkippedCategories = ["MVR"] };
+        s.Sources.Add(Pc("mix"));
+        s.Sources.Add(new() { Id = "p", Name = "plots", Path = P("mix/plots"), Category = "Plots" });
+        using var svc = Service(s);
+        foreach (var x in s.Sources) await Until(() => svc.SyncNow(x).All(r => r.Ok));
+        Assert.Equal(["MA3/Plots/stage.pdf", "Other/mix/a.txt"], Cloud());
+    }
+
+    [Fact]
+    public void App_core_hub_and_plugin_have_matching_versions()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root!.FullName, "README.md"))) root = root.Parent;
+        string V(string f, string pattern) => System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(root.FullName, f)), pattern).Groups[1].Value;
+        var app = V("src/App/App.csproj", "<Version>(.+?)<");
+        Assert.Equal(app, V("src/Core/Core.csproj", "<Version>(.+?)<"));
+        Assert.Equal(app, V("src/Hub/Hub.csproj", "<Version>(.+?)<"));
+        Assert.Equal(PluginInstaller.Version + ".0", V("plugin/ma3/MACloudSync.xml", "MA Cloud Sync\" Version=\"(.+?)\""));
+        Assert.True(Version.Parse(app) >= Version.Parse(V("plugin/ma3/MACloudSync.lua", "NEEDS_APP = \"(.+?)\"")));
+    }
+
+    [Theory] [InlineData("404 Error", "Not found", "older than 1.6.0")] [InlineData("200 OK", "ANNA\t1.5.9\t1.5.0", "App: 1.5.9")]
+    public async Task Plugin_refuses_an_app_that_is_too_old(string status, string body, string expected)
+    {
+        Directory.CreateDirectory(P("desk/shared/shows"));
+        using var old = new TcpListener(IPAddress.Loopback, 0);
+        old.Start();
+        var asked = new List<string>();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                using var c = await old.AcceptTcpClientAsync();
+                var buf = new byte[4096];
+                var n = await c.GetStream().ReadAsync(buf);
+                lock (asked) asked.Add(System.Text.Encoding.ASCII.GetString(buf, 0, n).Split("\r\n")[0]);
+                await c.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: {body.Length}\r\n\r\n{body}"));
+            }
+        });
+        var o = await Plugin(new() { Port = ((IPEndPoint)old.LocalEndpoint).Port }, "desk", "Console", "show");
+        Assert.Contains("too old for this plugin", o);
+        Assert.Contains(expected, o);
+        Assert.DoesNotContain("SaveShow", o);
+        lock (asked) Assert.All(asked, a => Assert.StartsWith("GET /hello", a));
+    }
+
+    [Fact]
+    public async Task Plugin_gets_and_sends_mvr_and_own_folders()
+    {
+        Write("plots/stage.pdf", "p"); Write("pc/gma3_library/mvr/Hall.mvr", "1");
+        Sync(new() { Id = "plots", Name = "plots", Path = P("plots"), Category = "Plots" }, "plots");
+        Sync(Pc("pc"), "pc");
+        Directory.CreateDirectory(P("desk/shared/shows"));
+        Write("desk/gma3_library/mvr/Desk.mvr", "2");
+        using var svc = Service(new() { OneDrive = cloud });
+        var (srv, s) = Server(svc);
+        using var _ = srv;
+        var o = await Plugin(s, "desk", "Console", null, "Get from cloud", "MVR files", "Hall.mvr", "Plots", "stage.pdf");
+        Assert.Contains($"Plugin {PluginInstaller.Version}   App ", o);
+        Assert.Contains("MVR files  (1) | Plots  (1)", o);
+        Assert.Equal("1", Read("desk/gma3_library/mvr/Hall.mvr"));
+        Assert.Equal("p", Read("desk/gma3_library/cloud_downloads/Plots/stage.pdf"));
+        await Plugin(s, "desk", "Console", null, "Send to cloud", "MVR files", "Desk.mvr");
+        Assert.Equal(["MA3/MVR/Desk.mvr", "MA3/MVR/Hall.mvr", "MA3/Plots/stage.pdf"], Cloud());
+    }
+
+    [Fact]
     public void Deleting_locally_never_deletes_from_cloud()
     {
         var f = Write("pc/shared/shows/A.show", "a");

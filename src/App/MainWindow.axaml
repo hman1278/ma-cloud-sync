@@ -68,6 +68,7 @@
         <StackPanel Margin="24,20" Spacing="14">
           <TextBlock Classes="h1" Text="MA3 plugin"/>
           <TextBlock Classes="dim" Text="The plugin saves the current show to the cloud, syncs its macros, plugins, users and fixture profiles, and brings files back. It works through this app, so this app must be running."/>
+          <TextBlock x:Name="PluginVersion" Classes="dim"/>
           <TextBlock Classes="h2" Text="grandMA3 onPC on this laptop"/>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <Button x:Name="InstallPc" Classes="accent" Content="Install plugin on this laptop"/>
